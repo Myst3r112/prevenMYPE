@@ -1,0 +1,83 @@
+{
+  "fuente": "D.S. N.° 019-2006-TR (mod. D.S. N.° 008-2020-TR, Art. 48) y D.S. N.° 301-2025-EF",
+  "uit_2026_soles": 5500,
+  "reglas_reduccion": {
+    "subsanacion_temprana_factor": 0.3,
+    "subsanacion_posterior_factor": 0.5,
+    "nota": "Art. 40 Ley N.° 28806: subsanar a tiempo reduce la multa al 30% del monto propuesto."
+  },
+  "escalas_uit": {
+    "micro_remype": {
+      "1-1": {
+        "LEVE": 0.045,
+        "GRAVE": 0.11,
+        "MUY_GRAVE": 0.23
+      },
+      "2-5": {
+        "LEVE": 0.09,
+        "GRAVE": 0.2,
+        "MUY_GRAVE": 0.32
+      },
+      "6-9": {
+        "LEVE": 0.16,
+        "GRAVE": 0.32,
+        "MUY_GRAVE": 0.45
+      },
+      "10+": {
+        "LEVE": 0.23,
+        "GRAVE": 0.45,
+        "MUY_GRAVE": 0.68
+      }
+    },
+    "pequena_remype": {
+      "1-5": {
+        "LEVE": 0.09,
+        "GRAVE": 0.45,
+        "MUY_GRAVE": 0.77
+      },
+      "6-10": {
+        "LEVE": 0.14,
+        "GRAVE": 0.59,
+        "MUY_GRAVE": 0.99
+      },
+      "11-20": {
+        "LEVE": 0.18,
+        "GRAVE": 0.77,
+        "MUY_GRAVE": 1.28
+      },
+      "21-50": {
+        "LEVE": 0.45,
+        "GRAVE": 1.62,
+        "MUY_GRAVE": 2.74
+      },
+      "51+": {
+        "LEVE": 1.35,
+        "GRAVE": 3.65,
+        "MUY_GRAVE": 6.17
+      }
+    },
+    "no_mype": {
+      "1-10": {
+        "LEVE": 0.26,
+        "GRAVE": 1.57,
+        "MUY_GRAVE": 2.63
+      },
+      "11-25": {
+        "LEVE": 0.89,
+        "GRAVE": 3.92,
+        "MUY_GRAVE": 5.25
+      },
+      "26-50": {
+        "LEVE": 1.26,
+        "GRAVE": 5.22,
+        "MUY_GRAVE": 7.88
+      },
+      "51+": {
+        "LEVE": 3.1,
+        "GRAVE": 13.06,
+        "MUY_GRAVE": 21.01
+      }
+    }
+  },
+  "alerta_mortalidad": "Si la MYPE no está inscrita en REMYPE o si el riesgo ocasiona accidente mortal/incapacidad permanente, aplica escala No MYPE (hasta 52.53 UIT = S/ 288,915)."
+}

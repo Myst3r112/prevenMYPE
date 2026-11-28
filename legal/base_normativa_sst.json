@@ -1,0 +1,185 @@
+[
+  {
+    "id": "LEY29783-P1",
+    "norma": "Ley N.° 29783",
+    "articulo": "Título Preliminar - Principio I (Prevención)",
+    "tema": "Obligación general de prevención del empleador",
+    "categoria_sst": [
+      "General",
+      "Locativo",
+      "Eléctrico",
+      "Mecánico",
+      "Incendio"
+    ],
+    "texto": "El empleador garantiza, en el centro de trabajo, el establecimiento de los medios y condiciones que protejan la vida, la salud y el bienestar de los trabajadores, y de aquellos que no teniendo vínculo laboral prestan servicios o se encuentran dentro del ámbito del centro de labores."
+  },
+  {
+    "id": "LEY29783-ART21",
+    "norma": "Ley N.° 29783",
+    "articulo": "Artículo 21",
+    "tema": "Jerarquía de controles de prevención y protección",
+    "categoria_sst": [
+      "General",
+      "EPP",
+      "Químico",
+      "Mecánico",
+      "Eléctrico"
+    ],
+    "texto": "Las medidas de prevención y protección se aplican en orden de prioridad: 1) Eliminación de peligros y riesgos; 2) Control en la fuente y medidas de ingeniería; 3) Minimización mediante sistemas de trabajo seguro y señalización; 4) Facilitar equipos de protección personal (EPP) adecuados como última barrera."
+  },
+  {
+    "id": "LEY29783-ART29-30",
+    "norma": "Ley N.° 29783",
+    "articulo": "Artículos 29 y 30",
+    "tema": "Umbral de 20 trabajadores: Comité vs. Supervisor de SST",
+    "categoria_sst": [
+      "Gestión SST",
+      "MYPE"
+    ],
+    "texto": "Los empleadores con veinte o más trabajadores a su cargo constituyen un Comité de Seguridad y Salud en el Trabajo paritario. En los centros de trabajo con menos de veinte trabajadores son los mismos trabajadores quienes nombran al Supervisor de Seguridad y Salud en el Trabajo."
+  },
+  {
+    "id": "LEY29783-ART34",
+    "norma": "Ley N.° 29783",
+    "articulo": "Artículo 34",
+    "tema": "Reglamento Interno de Seguridad y Salud en el Trabajo (RISST)",
+    "categoria_sst": [
+      "Gestión SST",
+      "MYPE"
+    ],
+    "texto": "Las empresas con veinte o más trabajadores elaboran su Reglamento Interno de Seguridad y Salud en el Trabajo (RISST). Las empresas con menos de veinte trabajadores no están obligadas a contar con RISST."
+  },
+  {
+    "id": "LEY29783-ART35",
+    "norma": "Ley N.° 29783",
+    "articulo": "Artículo 35",
+    "tema": "Capacitaciones mínimas y recomendaciones de SST",
+    "categoria_sst": [
+      "Capacitación",
+      "Gestión SST"
+    ],
+    "texto": "El empleador debe realizar no menos de cuatro capacitaciones al año en materia de seguridad y salud en el trabajo, adjuntar al contrato las recomendaciones de SST y brindar facilidades para la participación de los trabajadores."
+  },
+  {
+    "id": "LEY29783-ART49-50",
+    "norma": "Ley N.° 29783",
+    "articulo": "Artículos 49 y 50",
+    "tema": "Obligaciones del empleador en control de riesgos y prevención",
+    "categoria_sst": [
+      "Locativo",
+      "Eléctrico",
+      "Mecánico",
+      "Incendio"
+    ],
+    "texto": "El empleador está obligado a garantizar la seguridad y salud en el desempeño de todos los aspectos del trabajo, desarrollar acciones permanentes para perfeccionar los niveles de protección, gestionar los riesgos sin excepción y actualizar la evaluación de riesgos cuando cambien las condiciones de trabajo."
+  },
+  {
+    "id": "LEY29783-ART57",
+    "norma": "Ley N.° 29783",
+    "articulo": "Artículo 57",
+    "tema": "Evaluación de riesgos e IPERC",
+    "categoria_sst": [
+      "IPERC",
+      "Gestión SST"
+    ],
+    "texto": "El empleador actualiza la evaluación de riesgos una vez al año como mínimo o cuando cambien las condiciones de trabajo o se hayan producido daños a la salud y seguridad, identificando peligros por puesto de trabajo (IPERC)."
+  },
+  {
+    "id": "LEY29783-ART60",
+    "norma": "Ley N.° 29783",
+    "articulo": "Artículo 60",
+    "tema": "Equipos de Protección Personal (EPP)",
+    "categoria_sst": [
+      "EPP",
+      "Mecánico",
+      "Químico",
+      "Construcción"
+    ],
+    "texto": "El empleador proporciona a sus trabajadores equipos de protección personal adecuados, según el tipo de trabajo y riesgos específicos presentes en el desempeño de sus funciones, cuando no se puedan eliminar en su origen los riesgos laborales, verificando su uso efectivo."
+  },
+  {
+    "id": "LEY29783-ART69",
+    "norma": "Ley N.° 29783",
+    "articulo": "Artículo 69",
+    "tema": "Prevención de riesgos en máquinas, equipos y sustancias peligrosas",
+    "categoria_sst": [
+      "Mecánico",
+      "Eléctrico",
+      "Químico"
+    ],
+    "texto": "Quienes diseñen, fabriquen, importen, suministren o cedan máquinas, equipos, sustancias, productos o útiles de trabajo deben asegurar que no constituyan fuente de peligro y cuenten con resguardos, instrucciones claras y hojas de seguridad para sustancias químicas."
+  },
+  {
+    "id": "DS005-ART32",
+    "norma": "D.S. N.° 005-2012-TR",
+    "articulo": "Artículo 32",
+    "tema": "Exhibición obligatoria de Política SST, IPERC y Mapa de Riesgos",
+    "categoria_sst": [
+      "Locativo",
+      "Señalización",
+      "IPERC"
+    ],
+    "texto": "La política y objetivos de SST, la identificación de peligros, evaluación de riesgos y sus medidas de control (IPERC) y el mapa de riesgos deben exhibirse en un lugar visible dentro del centro de trabajo."
+  },
+  {
+    "id": "DS005-ART33",
+    "norma": "D.S. N.° 005-2012-TR",
+    "articulo": "Artículo 33",
+    "tema": "Registros obligatorios del Sistema de Gestión de SST",
+    "categoria_sst": [
+      "Gestión SST",
+      "MYPE"
+    ],
+    "texto": "Los registros obligatorios incluyen accidentes de trabajo y enfermedades ocupacionales, exámenes médicos ocupacionales, monitoreo de agentes físicos/químicos/ergonómicos, inspecciones internas, equipos de seguridad o emergencia, inducción/capacitación y auditorías."
+  },
+  {
+    "id": "DS005-ART83",
+    "norma": "D.S. N.° 005-2012-TR",
+    "articulo": "Artículo 83",
+    "tema": "Preparación y respuesta ante emergencias e incendios",
+    "categoria_sst": [
+      "Incendio",
+      "Locativo",
+      "Emergencias"
+    ],
+    "texto": "El empleador debe adoptar disposiciones para situaciones de emergencia y accidentes de trabajo, garantizando medios de extinción de incendios operativos y vigentes, salidas de evacuación despejadas y señalizadas, y botiquín de primeros auxilios."
+  },
+  {
+    "id": "RM085-2013-MYPE",
+    "norma": "R.M. N.° 085-2013-TR",
+    "articulo": "Anexos 2 y 3 (Sistema Simplificado para MYPE)",
+    "tema": "Registros simplificados obligatorios para Micro y Pequeña Empresa",
+    "categoria_sst": [
+      "MYPE",
+      "Gestión SST"
+    ],
+    "texto": "La Microempresa requiere solo 3 registros simplificados: 1) Accidentes de trabajo, enfermedades ocupacionales e incidentes peligrosos; 2) Exámenes médicos ocupacionales; 3) Inspecciones internas de SST. La Pequeña Empresa requiere 5 registros: los 3 anteriores más Seguimiento y Evaluación del sistema y Estadísticas de SST."
+  },
+  {
+    "id": "DS019-ART27-28",
+    "norma": "D.S. N.° 019-2006-TR (mod. D.S. 008-2020-TR)",
+    "articulo": "Artículos 26, 27 y 28",
+    "tema": "Tipificación de infracciones leves, graves y muy graves en SST",
+    "categoria_sst": [
+      "SUNAFIL",
+      "Multas",
+      "Eléctrico",
+      "Locativo",
+      "Incendio",
+      "EPP"
+    ],
+    "texto": "Son infracciones leves la falta de orden y limpieza sin riesgo grave; graves el incumplimiento de condiciones de seguridad en instalaciones eléctricas, máquinas, señalización, extintores, IPERC o entrega de EPP; y muy graves no observar normas de SST que deriven en accidente grave o mortal, o exponer a trabajadores a riesgo grave e inminente."
+  },
+  {
+    "id": "LEY28806-ART40",
+    "norma": "Ley N.° 28806",
+    "articulo": "Artículo 40",
+    "tema": "Reducción de multas SUNAFIL por subsanación voluntaria",
+    "categoria_sst": [
+      "SUNAFIL",
+      "Multas",
+      "MYPE"
+    ],
+    "texto": "Las multas previstas se reducen al 30% de la suma originalmente propuesta cuando el empleador acredita la subsanación de infracciones desde la notificación del acta de infracción hasta antes del plazo de apelación, y al 50% si subsana dentro de los 10 días hábiles posteriores a la resolución de segunda instancia."
+  }
+]
