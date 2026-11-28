@@ -193,20 +193,24 @@
 
             <div class="card vigia-options-card">
               <div class="vigia-options-row">
+                <label class="autoscan-toggle" for="vigia-autoscan-toggle">
+                  <input type="checkbox" id="vigia-autoscan-toggle">
+                  <span>Escaneo automático</span>
+                </label>
                 <label for="vigia-interval-select" class="field-label-inline">
-                  Intervalo automático:
+                  Intervalo:
                 </label>
                 <select id="vigia-interval-select" class="select-input select-compact">
-                  <option value="7" selected>Cada 7 s</option>
                   <option value="10">Cada 10 s</option>
-                  <option value="15">Cada 15 s</option>
+                  <option value="15" selected>Cada 15 s</option>
+                  <option value="20">Cada 20 s</option>
                 </select>
                 <button type="button" id="btn-vigia-mute" class="btn btn-outline btn-sm" aria-pressed="false">
                   Silenciar sonido 10 min
                 </button>
               </div>
               <p id="vigia-quota-hint" class="muted-text">
-                Compuerta activa: solo envía fotogramas si cambia la escena (64×64 px).
+                Escaneo automático apagado para cuidar tu cuota. Usa "Analizar instante ahora" o activa el interruptor.
               </p>
             </div>
 

@@ -68,6 +68,7 @@ export class VigiaController {
     this.els.videoInput.addEventListener("change", (e) => this.startTestVideo(e));
     this.els.btnStop.addEventListener("click", () => this.stop());
     this.els.btnNow.addEventListener("click", () => this.analyzeFrame(true));
+    this.els.autoScanToggle.addEventListener("change", () => this._onAutoScanToggle());
     this.els.intervalSelect.addEventListener("change", () => this._rescheduleLoop());
     this.els.btnMute.addEventListener("click", () => this._toggleMute());
 
@@ -206,8 +207,29 @@ export class VigiaController {
     this.els.btnNow.disabled = false;
     this._setStatus("idle", "VIGILANDO (sin cambios)");
     this._startSyncPolling();
-    // Analizar el primer instante válido; el siguiente ciclo se encadena en finally
-    this.analyzeFrame(true);
+    // No iniciar escaneo automático solo; esperar botón manual o interruptor encendido
+    if (this.els.autoScanToggle.checked) {
+      this._rescheduleLoop();
+    } else {
+      this.els.quotaHint.textContent =
+        "Cámara/video listo. Presiona 'Analizar instante ahora' o activa 'Escaneo automático'.";
+    }
+  }
+
+  _onAutoScanToggle() {
+    if (!this.isActive) {
+      return;
+    }
+    if (this.els.autoScanToggle.checked) {
+      this.els.quotaHint.textContent = "Escaneo automático activado.";
+      this._rescheduleLoop();
+    } else {
+      if (this.timerId !== null) {
+        window.clearTimeout(this.timerId);
+        this.timerId = null;
+      }
+      this.els.quotaHint.textContent = "Escaneo automático apagado (modo manual).";
+    }
   }
 
   stop() {
@@ -248,12 +270,12 @@ export class VigiaController {
       window.clearTimeout(this.timerId);
       this.timerId = null;
     }
-    if (!this.isActive || this.inFlight) {
+    if (!this.isActive || this.inFlight || !this.els.autoScanToggle.checked) {
       return;
     }
-    const seconds = Number(this.els.intervalSelect.value || 7);
+    const seconds = Number(this.els.intervalSelect.value || 15);
     this.timerId = window.setTimeout(() => {
-      if (this.isActive) {
+      if (this.isActive && this.els.autoScanToggle.checked) {
         this.analyzeFrame(false);
       }
     }, seconds * 1000);
@@ -422,9 +444,22 @@ export class VigiaController {
       this._procesarResultadoVigia(reporte);
     } catch (err) {
       if (this.isActive) {
-        this._setStatus("blocked", "CÁMARA OBSTRUIDA / SIN LUZ O RED");
-        this.els.quotaHint.textContent =
-          err?.message || "No se pudo completar la revisión. Reintentando en el siguiente ciclo.";
+        if (err?.status === 429) {
+          this.els.autoScanToggle.checked = false;
+          if (this.timerId !== null) {
+            window.clearTimeout(this.timerId);
+            this.timerId = null;
+          }
+          this._setStatus("blocked", "CUOTA DIARIA ALCANZADA · CAMBIA DE CLAVE");
+          this.els.quotaHint.textContent = err.message;
+        } else if (err?.status === 503) {
+          this._setStatus("blocked", "SERVIDOR OCUPADO · REINTENTA EN UNOS SEGUNDOS");
+          this.els.quotaHint.textContent = err.message;
+        } else {
+          this._setStatus("blocked", "CÁMARA OBSTRUIDA / SIN LUZ O RED");
+          this.els.quotaHint.textContent =
+            err?.message || "No se pudo completar la revisión. Reintentando en el siguiente ciclo.";
+        }
       }
     } finally {
       window.clearTimeout(timeoutId);

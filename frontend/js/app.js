@@ -476,6 +476,7 @@ async function init() {
       videoInput: document.getElementById("vigia-video-input"),
       btnStop: document.getElementById("btn-vigia-stop"),
       btnNow: document.getElementById("btn-vigia-now"),
+      autoScanToggle: document.getElementById("vigia-autoscan-toggle"),
       intervalSelect: document.getElementById("vigia-interval-select"),
       btnMute: document.getElementById("btn-vigia-mute"),
       quotaHint: document.getElementById("vigia-quota-hint"),

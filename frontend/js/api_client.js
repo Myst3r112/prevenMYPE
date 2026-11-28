@@ -162,6 +162,7 @@ export async function analizarVisual({
       detail = "";
     }
     const err = new Error(traducirErrorHttp(resp.status, detail));
+    err.status = resp.status;
     err.retryable = resp.status === 503 || resp.status === 429 || resp.status === 504;
     throw err;
   }

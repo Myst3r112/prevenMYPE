@@ -19,11 +19,31 @@ RAG_INDEX_PATH = DATA_DIR / "rag" / "rag_index_sst.npz"
 
 load_dotenv(BASE_DIR / ".env")
 
-GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
+def get_gemini_api_keys() -> list[str]:
+    """Devuelve la lista ordenada y sin duplicados de claves Gemini configuradas."""
+    raw_multi = os.getenv("GEMINI_API_KEYS", "")
+    raw_single = os.getenv("GEMINI_API_KEY", "")
+    candidatos = [k.strip() for k in raw_multi.split(",") if k.strip()]
+    if raw_single.strip():
+        candidatos.append(raw_single.strip())
+
+    claves: list[str] = []
+    vistas: set[str] = set()
+    for clave in candidatos:
+        if clave == "tu_clave_aqui" or clave in vistas:
+            continue
+        vistas.add(clave)
+        claves.append(clave)
+    return claves
+
+
+_claves_iniciales = get_gemini_api_keys()
+GEMINI_API_KEY: str = _claves_iniciales[0] if _claves_iniciales else ""
 # Por lineamientos vigentes del SDK, el default reemplaza al modelo legado gemini-2.5-flash.
 GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen"
 _raw_fallbacks = os.getenv(
-    "GEMINI_FALLBACK_MODELS", "gemini-3.8-flash,gemini-3.7-flash,gemini-4-argon"
+    "GEMINI_FALLBACK_MODELS",
+    "gemini-3.7-flash,gemini-3.6-flash,gemini-4-argon,gemini-3.8-flash",
 )
 GEMINI_FALLBACK_MODELS: list[str] = [
     m.strip() for m in _raw_fallbacks.split(",") if m.strip()
@@ -171,5 +191,5 @@ TRAMOS_TRABAJADORES: list[dict[str, object]] = [
 
 
 def is_gemini_configured() -> bool:
-    """Indica si existe una clave de API real configurada en el entorno."""
-    return bool(GEMINI_API_KEY) and GEMINI_API_KEY != "tu_clave_aqui"
+    """Indica si existe al menos una clave de API real configurada en el entorno."""
+    return len(get_gemini_api_keys()) > 0
