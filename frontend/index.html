@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="es-PE">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PrevénMYPE — Revisión Preventiva de Seguridad para tu Negocio</title>
+  <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+  <header class="app-header no-print">
+    <div class="container header-inner">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">SST</span>
+        <div>
+          <h1>PrevénMYPE</h1>
+          <p class="brand-sub">Prevención práctica para negocios del Perú</p>
+        </div>
+      </div>
+      <span class="badge-zero-pii">Sin RUC ni DNI · Solo RAM</span>
+    </div>
+  </header>
+
+  <nav class="stepper-bar no-print" aria-label="Pasos de revisión">
+    <div class="container">
+      <ol class="stepper" id="stepper">
+        <li class="step-item is-active" data-step="1">
+          <button type="button" class="step-btn" data-go-step="1">
+            <span class="step-num">1</span>
+            <span class="step-label">Tu Negocio</span>
+          </button>
+        </li>
+        <li class="step-item" data-step="2">
+          <button type="button" class="step-btn" data-go-step="2">
+            <span class="step-num">2</span>
+            <span class="step-label">Revisa tu Local</span>
+          </button>
+        </li>
+        <li class="step-item" data-step="3">
+          <button type="button" class="step-btn" data-go-step="3" disabled>
+            <span class="step-num">3</span>
+            <span class="step-label">Tu Plan</span>
+          </button>
+        </li>
+      </ol>
+    </div>
+  </nav>
+
+  <main class="container main-content">
+    <div id="error-banner" class="alert-banner alert-error is-hidden no-print" role="alert">
+      <p id="error-banner-text"></p>
+      <div class="alert-actions">
+        <button type="button" id="error-retry-btn" class="btn btn-primary btn-sm is-hidden">
+          Reintentar ahora
+        </button>
+        <button type="button" id="error-close-btn" class="btn-link">Cerrar</button>
+      </div>
+    </div>
+
+    <!-- PASO 1: TU NEGOCIO -->
+    <section id="step-1" class="step-panel is-active no-print" aria-labelledby="titulo-paso-1">
+      <div class="panel-header">
+        <h2 id="titulo-paso-1">Paso 1 · Cuéntanos sobre tu negocio</h2>
+        <p class="panel-lead">
+          Adaptamos las alertas y obligaciones reales al tamaño de tu local.
+        </p>
+      </div>
+
+      <fieldset class="form-group">
+        <legend class="field-label">¿A qué se dedica tu negocio?</legend>
+        <div id="rubros-grid" class="rubros-grid" role="radiogroup" aria-label="Rubro del negocio">
+          <p class="muted-text">Cargando rubros oficiales...</p>
+        </div>
+      </fieldset>
+
+      <div class="form-group">
+        <label for="region-select" class="field-label">¿En qué región está tu local?</label>
+        <select id="region-select" class="select-input">
+          <option value="LIMA">LIMA</option>
+        </select>
+        <p class="field-help">Usamos datos históricos reales del Ministerio de Trabajo por región.</p>
+      </div>
+
+      <fieldset class="form-group">
+        <legend class="field-label">¿Tu negocio está registrado como MYPE (REMYPE)?</legend>
+        <div class="options-stack" id="tipo-empresa-group">
+          <label class="option-card is-selected">
+            <input type="radio" name="tipo_empresa" value="micro_remype" checked>
+            <span class="option-content">
+              <strong>Sí, microempresa</strong>
+              <small>Inscrita en REMYPE · 3 registros simplificados</small>
+            </span>
+          </label>
+          <label class="option-card">
+            <input type="radio" name="tipo_empresa" value="pequena_remype">
+            <span class="option-content">
+              <strong>Sí, pequeña empresa</strong>
+              <small>Inscrita en REMYPE · 5 registros simplificados</small>
+            </span>
+          </label>
+          <label class="option-card">
+            <input type="radio" name="tipo_empresa" value="no_mype">
+            <span class="option-content">
+              <strong>No o no estoy seguro</strong>
+              <small>Aplica escala general si ocurre una inspección</small>
+            </span>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset class="form-group">
+        <legend class="field-label">¿Cuántas personas trabajan ahí?</legend>
+        <div class="tramos-grid" id="tramos-group">
+          <label class="chip-card is-selected">
+            <input type="radio" name="tramo_trabajadores" value="1-10" checked>
+            <span>1–10</span>
+          </label>
+          <label class="chip-card">
+            <input type="radio" name="tramo_trabajadores" value="11-19">
+            <span>11–19</span>
+          </label>
+          <label class="chip-card">
+            <input type="radio" name="tramo_trabajadores" value="20-50">
+            <span>20–50</span>
+          </label>
+          <label class="chip-card">
+            <input type="radio" name="tramo_trabajadores" value="51+">
+            <span>Más de 50</span>
+          </label>
+        </div>
+        <p class="field-help">
+          Desde 20 trabajadores la ley pide Comité paritario y reglamento interno propio.
+        </p>
+      </fieldset>
+    </section>
+
+    <!-- PASO 2: REVISA TU LOCAL -->
+    <section id="step-2" class="step-panel no-print" aria-labelledby="titulo-paso-2">
+      <div class="panel-header">
+        <h2 id="titulo-paso-2">Paso 2 · Revisa tu local</h2>
+        <p class="panel-lead">Elige cómo revisar el espacio de trabajo.</p>
+      </div>
+
+      <div class="mode-tabs" role="tablist" aria-label="Modos de revisión">
+        <button type="button" class="mode-tab is-active" role="tab" aria-selected="true">
+          <span>Subir o tomar foto</span>
+          <small class="tab-tag tab-tag-live">Activo</small>
+        </button>
+        <button type="button" class="mode-tab is-disabled" role="tab" aria-selected="false" disabled
+                title="Disponible en el Corte 3">
+          <span>Modo Vigía (Cámara en vivo)</span>
+          <small class="tab-tag">Próximamente (Corte 3)</small>
+        </button>
+        <button type="button" class="mode-tab is-disabled" role="tab" aria-selected="false" disabled
+                title="Disponible en el Corte 3">
+          <span>Voz / Preguntas rápidas</span>
+          <small class="tab-tag">Próximamente (Corte 3)</small>
+        </button>
+      </div>
+
+      <div class="card guide-card">
+        <h3>Consejo rápido para una foto útil</h3>
+        <p class="guide-highlight">
+          Aléjate 2 metros, busca buena luz y no enfoques rostros.
+        </p>
+        <p class="muted-text">
+          Enfoca tableros eléctricos, cables, pisos, extintores, escaleras, máquinas o salidas.
+        </p>
+      </div>
+
+      <div class="upload-box" id="upload-box">
+        <input id="foto-input" type="file" accept="image/*" class="sr-only">
+        <label for="foto-input" class="btn btn-secondary btn-upload">
+          Tomar o elegir foto del local
+        </label>
+        <p id="foto-meta" class="muted-text">
+          La foto se comprime en tu equipo antes de enviarla (máx. 1280 px).
+        </p>
+        <div id="preview-wrapper" class="preview-wrapper is-hidden">
+          <img id="foto-preview" alt="Vista previa del área de trabajo seleccionada">
+        </div>
+      </div>
+
+      <div class="privacy-notice" role="note">
+        <strong>Privacidad técnica:</strong> No pedimos RUC, DNI ni nombres. Tu foto se revisa al instante en memoria y no se guarda.
+      </div>
+
+      <div id="loading-panel" class="card loading-panel is-hidden" aria-live="polite">
+        <h3>Analizando tu local...</h3>
+        <ol class="progress-steps" id="progress-steps">
+          <li data-load-step="0">1. Comprimiendo y enviando foto</li>
+          <li data-load-step="1">2. Detectando riesgos en tu local</li>
+          <li data-load-step="2">3. Consultando Ley 29783 y datos MTPE</li>
+          <li data-load-step="3">4. Calculando multas SUNAFIL 2026</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- PASO 3: TU PLAN DE PREVENCIÓN -->
+    <section id="step-3" class="step-panel" aria-labelledby="titulo-paso-3">
+      <div class="results-top-bar no-print">
+        <div>
+          <h2 id="titulo-paso-3">Paso 3 · Tu Plan de Prevención</h2>
+          <p id="reporte-subtitulo" class="panel-lead"></p>
+        </div>
+        <button type="button" id="btn-otra-foto-top" class="btn btn-outline">
+          Analizar otra foto
+        </button>
+      </div>
+
+      <!-- Solo visible al imprimir -->
+      <div class="print-only print-header">
+        <h1>PrevénMYPE — Plan Básico de Seguridad (Borrador Pre-IPERC)</h1>
+        <p id="print-meta"></p>
+      </div>
+
+      <!-- Tarjeta si la calidad de imagen fue insuficiente -->
+      <div id="insuficiente-panel" class="card insuficiente-card is-hidden no-print">
+        <h3>No pudimos revisar bien esta foto</h3>
+        <p id="insuficiente-mensaje"></p>
+        <button type="button" id="btn-reintentar-foto" class="btn btn-primary btn-full">
+          Tomar otra foto
+        </button>
+      </div>
+
+      <!-- Visor interactivo canvas -->
+      <div id="visor-card" class="card visor-card no-print">
+        <div class="visor-header">
+          <div>
+            <h3>Vista del espacio revisado</h3>
+            <p id="resumen-espacio-text" class="muted-text"></p>
+          </div>
+          <button type="button" id="btn-toggle-boxes" class="btn btn-outline btn-sm">
+            Ocultar recuadros
+          </button>
+        </div>
+        <div class="canvas-stage">
+          <canvas id="overlay-canvas" aria-label="Fotografía analizada con recuadros de riesgos detectados"></canvas>
+        </div>
+        <p class="field-help">
+          Toca un recuadro sobre la foto para ir directo al riesgo, o toca un riesgo de la lista para ubicarlo aquí.
+        </p>
+      </div>
+
+      <!-- Resumen de impacto (2 tarjetas) -->
+      <div id="resumen-impacto" class="impact-grid"></div>
+
+      <!-- Lista de riesgos priorizada (Severidad -> Costo) -->
+      <section id="hallazgos-section" class="results-block">
+        <div class="section-title-row">
+          <h3>Riesgos detectados (ordenados de mayor gravedad y menor costo)</h3>
+          <span id="hallazgos-count-badge" class="count-pill"></span>
+        </div>
+        <div id="hallazgos-lista" class="hallazgos-lista"></div>
+      </section>
+
+      <!-- Bloque permanente anti-falsa seguridad -->
+      <aside id="aviso-limites-box" class="card safety-disclaimer" role="note">
+        <p class="disclaimer-tag">
+          Análisis asistido por IA · Guía preventiva, no sustituye inspección oficial ni certificación ITSE
+        </p>
+        <p id="aviso-limites-text"></p>
+      </aside>
+
+      <!-- Bloque obligaciones de tu negocio -->
+      <section id="obligaciones-section" class="card results-block"></section>
+
+      <!-- Bloque Plan básico listo para imprimir (Borrador IPERC) -->
+      <section id="pre-iperc-section" class="card results-block">
+        <div class="iperc-header">
+          <div>
+            <h3>Plan básico de seguridad listo para imprimir (Borrador IPERC)</h3>
+            <p class="muted-text">
+              Úsalo como guía práctica inicial para corregir y registrar las mejoras en tu negocio.
+            </p>
+          </div>
+          <div class="export-actions no-print">
+            <button type="button" id="btn-imprimir" class="btn btn-primary">
+              Imprimir / Guardar PDF
+            </button>
+            <button type="button" id="btn-descargar-csv" class="btn btn-secondary">
+              Descargar tabla (.CSV)
+            </button>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="iperc-table" id="iperc-table">
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Peligro identificado</th>
+                <th>Qué puede pasar</th>
+                <th>Gravedad</th>
+                <th>Qué hacer ahora</th>
+                <th>Costo aprox.</th>
+                <th>Norma de respaldo</th>
+              </tr>
+            </thead>
+            <tbody id="iperc-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="print-only print-footer">
+        <p id="print-disclaimer"></p>
+        <p>
+          Fuentes estadísticas: MTPE (SAT 2012–2024, PNDA, licencia ODC-By 1.0). Marco normativo: Ley N.° 29783, D.S. N.° 005-2012-TR, R.M. N.° 085-2013-TR y D.S. N.° 019-2006-TR.
+        </p>
+      </footer>
+    </section>
+  </main>
+
+  <footer id="sticky-footer" class="sticky-footer no-print">
+    <div class="container sticky-inner">
+      <button type="button" id="btn-sticky-back" class="btn btn-outline is-hidden">
+        Atrás
+      </button>
+      <button type="button" id="btn-sticky-primary" class="btn btn-primary btn-sticky-main">
+        Continuar a revisar mi local
+      </button>
+    </div>
+  </footer>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

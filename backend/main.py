@@ -6,10 +6,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from backend import mtpe_service, rag_service, sunafil_service
 from backend.config import (
     AVISO_LIMITES_ESTANDAR,
+    BASE_DIR,
     COSTO_ORDER,
     GEMINI_MODEL,
     NOTA_METODOLOGICA_MTPE,
@@ -26,6 +29,7 @@ from backend.gemini_service import (
     GeminiQuotaError,
     GeminiServiceError,
     GeminiTimeoutError,
+    GeminiUnavailableError,
     analizar_imagen_sst,
 )
 from backend.schemas import (
@@ -64,6 +68,16 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+FRONTEND_DIR = BASE_DIR / "frontend"
+if FRONTEND_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def serve_frontend() -> FileResponse:
+    """Sirve la interfaz web móvil de PrevénMYPE en la ruta raíz."""
+    return FileResponse(FRONTEND_DIR / "index.html")
 
 
 @app.get("/api/health")
@@ -145,7 +159,7 @@ async def analizar_visual(
         )
     except GeminiInvalidImageError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except GeminiNotConfiguredError as exc:
+    except (GeminiNotConfiguredError, GeminiUnavailableError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except GeminiAuthError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc

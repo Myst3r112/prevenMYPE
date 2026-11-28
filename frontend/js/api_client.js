@@ -1,0 +1,163 @@
+/**
+ * Cliente HTTP y compresión de imágenes en el navegador para PrevénMYPE.
+ * Usa rutas relativas para funcionar tanto en localhost como en IP local LAN.
+ */
+
+export async function obtenerCatalogos() {
+  let resp;
+  try {
+    resp = await fetch("/api/catalogos", {
+      method: "GET",
+      headers: { Accept: "application/json" },
+    });
+  } catch {
+    const err = new Error(
+      "No se pudo conectar con el servidor. Revisa tu conexión e intenta nuevamente."
+    );
+    err.retryable = true;
+    throw err;
+  }
+  if (!resp.ok) {
+    const err = new Error("No se pudieron cargar los rubros y regiones del servidor.");
+    err.retryable = resp.status >= 500;
+    throw err;
+  }
+  return resp.json();
+}
+
+function leerImagenDesdeArchivo(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("No se pudo leer la imagen seleccionada. Prueba con JPG o PNG."));
+    };
+    img.src = url;
+  });
+}
+
+function canvasABlob(canvas, calidad) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          reject(new Error("No se pudo comprimir la foto en el navegador."));
+          return;
+        }
+        resolve(blob);
+      },
+      "image/jpeg",
+      calidad
+    );
+  });
+}
+
+/**
+ * Redimensiona la foto a máximo 1280px por lado y exporta a JPEG calidad 0.82
+ * (con ajuste a 0.72 si aún supera 300 KB) antes de enviarla al backend.
+ */
+export async function comprimirImagen(file, maxLado = 1280, calidadInicial = 0.82) {
+  const img = await leerImagenDesdeArchivo(file);
+  const escala = Math.min(1, maxLado / Math.max(img.width, img.height));
+  const width = Math.max(1, Math.round(img.width * escala));
+  const height = Math.max(1, Math.round(img.height * escala));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Tu navegador no soporta compresión en canvas.");
+  }
+  ctx.drawImage(img, 0, 0, width, height);
+
+  let blob = await canvasABlob(canvas, calidadInicial);
+  if (blob.size > 300 * 1024) {
+    blob = await canvasABlob(canvas, 0.72);
+  }
+
+  const baseName = (file.name || "local").replace(/\.[^.]+$/, "");
+  return {
+    blob,
+    filename: `${baseName}.jpg`,
+    width,
+    height,
+    sizeBytes: blob.size,
+    previewUrl: URL.createObjectURL(blob),
+  };
+}
+
+function traducirErrorHttp(status, detail) {
+  if (status === 400) {
+    return detail || "La imagen o los datos del negocio no son válidos.";
+  }
+  if (status === 401) {
+    return "La clave de Gemini API configurada en el servidor no es válida.";
+  }
+  if (status === 413) {
+    return "La imagen supera el tamaño permitido. Intenta con otra toma.";
+  }
+  if (status === 429) {
+    return "El sistema de análisis tiene alta demanda en este momento. Espera unos segundos y vuelve a intentar.";
+  }
+  if (status === 503) {
+    if (detail && detail.includes("GEMINI_API_KEY")) {
+      return "Falta configurar la clave de Gemini en el servidor para analizar imágenes.";
+    }
+    return "El sistema de análisis tiene alta demanda en este momento. Espera unos segundos y vuelve a intentar.";
+  }
+  if (status === 504) {
+    return "El análisis tardó demasiado. Intenta con mejor señal o una foto más ligera.";
+  }
+  return "Ocurrió un problema temporal al analizar la foto. Intenta nuevamente en unos segundos.";
+}
+
+export async function analizarVisual({
+  imagenBlob,
+  filename,
+  rubro_ui,
+  region,
+  tipo_empresa,
+  tramo_trabajadores,
+}) {
+  const formData = new FormData();
+  formData.append("imagen", imagenBlob, filename || "local.jpg");
+  formData.append("rubro_ui", rubro_ui);
+  formData.append("region", region);
+  formData.append("tipo_empresa", tipo_empresa);
+  formData.append("tramo_trabajadores", tramo_trabajadores);
+
+  let resp;
+  try {
+    resp = await fetch("/api/analizar-visual", {
+      method: "POST",
+      body: formData,
+    });
+  } catch {
+    const err = new Error(
+      "No se pudo conectar con el servidor. Revisa tu conexión e intenta nuevamente."
+    );
+    err.retryable = true;
+    throw err;
+  }
+
+  if (!resp.ok) {
+    let detail = "";
+    try {
+      const errJson = await resp.json();
+      detail = typeof errJson?.detail === "string" ? errJson.detail : "";
+    } catch {
+      detail = "";
+    }
+    const err = new Error(traducirErrorHttp(resp.status, detail));
+    err.retryable = resp.status === 503 || resp.status === 429 || resp.status === 504;
+    throw err;
+  }
+
+  return resp.json();
+}

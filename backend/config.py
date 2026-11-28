@@ -22,6 +22,12 @@ load_dotenv(BASE_DIR / ".env")
 GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
 # Por lineamientos vigentes del SDK, el default reemplaza al modelo legado gemini-2.5-flash.
 GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen"
+_raw_fallbacks = os.getenv(
+    "GEMINI_FALLBACK_MODELS", "gemini-3.8-flash,gemini-3.7-flash,gemini-4-argon"
+)
+GEMINI_FALLBACK_MODELS: list[str] = [
+    m.strip() for m in _raw_fallbacks.split(",") if m.strip()
+]
 GEMINI_EMBEDDING_MODEL: str = (
     os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001").strip() or "gemini-embedding-001"
 )
