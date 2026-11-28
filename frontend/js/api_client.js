@@ -206,3 +206,102 @@ export async function limpiarAlertas() {
   }
   return resp.json();
 }
+
+export async function analizarVoz({
+  audioBlob,
+  audioFilename,
+  imagenBlob = null,
+  imagenFilename = null,
+  rubro_ui,
+  region,
+  tipo_empresa,
+  tramo_trabajadores,
+}) {
+  const formData = new FormData();
+  formData.append("audio", audioBlob, audioFilename || "nota-voz.webm");
+  if (imagenBlob) {
+    formData.append("imagen", imagenBlob, imagenFilename || "apoyo.jpg");
+  }
+  formData.append("rubro_ui", rubro_ui);
+  formData.append("region", region);
+  formData.append("tipo_empresa", tipo_empresa);
+  formData.append("tramo_trabajadores", tramo_trabajadores);
+
+  let resp;
+  try {
+    resp = await fetch("/api/analizar-voz", {
+      method: "POST",
+      body: formData,
+    });
+  } catch {
+    const err = new Error(
+      "No se pudo conectar con el servidor. Revisa tu conexión e intenta nuevamente."
+    );
+    err.retryable = true;
+    throw err;
+  }
+
+  if (!resp.ok) {
+    let detail = "";
+    try {
+      const errJson = await resp.json();
+      detail = typeof errJson?.detail === "string" ? errJson.detail : "";
+    } catch {
+      detail = "";
+    }
+    const err = new Error(traducirErrorHttp(resp.status, detail));
+    err.status = resp.status;
+    err.retryable = resp.status === 503 || resp.status === 429 || resp.status === 504;
+    throw err;
+  }
+
+  return resp.json();
+}
+
+export async function obtenerPreguntasEntrevista(rubro_ui, region) {
+  const params = new URLSearchParams({ rubro_ui, region });
+  const resp = await fetch(`/api/entrevista-mtpe/preguntas?${params.toString()}`, {
+    method: "GET",
+    headers: { Accept: "application/json" },
+  });
+  if (!resp.ok) {
+    throw new Error("No se pudieron cargar las preguntas rápidas del MTPE.");
+  }
+  return resp.json();
+}
+
+export async function evaluarEntrevista({ perfil, respuestas }) {
+  let resp;
+  try {
+    resp = await fetch("/api/entrevista-mtpe/evaluar", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ perfil, respuestas }),
+    });
+  } catch {
+    const err = new Error(
+      "No se pudo conectar con el servidor. Revisa tu conexión e intenta nuevamente."
+    );
+    err.retryable = true;
+    throw err;
+  }
+
+  if (!resp.ok) {
+    let detail = "";
+    try {
+      const errJson = await resp.json();
+      detail = typeof errJson?.detail === "string" ? errJson.detail : "";
+    } catch {
+      detail = "";
+    }
+    const err = new Error(traducirErrorHttp(resp.status, detail));
+    err.status = resp.status;
+    err.retryable = resp.status === 503 || resp.status === 429 || resp.status === 504;
+    throw err;
+  }
+
+  return resp.json();
+}

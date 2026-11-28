@@ -34,22 +34,42 @@ from backend.gemini_service import (
     GeminiServiceError,
     GeminiTimeoutError,
     GeminiUnavailableError,
+    analizar_audio_sst,
     analizar_imagen_sst,
+    evaluar_entrevista_sst,
 )
 from backend.schemas import (
     ActualizarEstadoAlertaRequest,
     AlertaVigia,
     HallazgoEnriquecido,
     PerfilMYPE,
+    PreguntaEntrevistaMTPE,
     ReporteAuditoria,
+    RespuestaVisualGemini,
+    ResumenMTPE,
     RubroUI,
+    SolicitudEntrevistaEvaluar,
     TipoEmpresa,
     TramoTrabajadores,
 )
 
 logger = logging.getLogger(__name__)
 _MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB
+_MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB
 _ALLOWED_MIME_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
+_AUDIO_MIME_ALIASES = {
+    "audio/webm": "audio/webm",
+    "video/webm": "audio/webm",
+    "audio/ogg": "audio/ogg",
+    "audio/mp4": "audio/mp4",
+    "audio/x-m4a": "audio/mp4",
+    "audio/m4a": "audio/mp4",
+    "audio/mpeg": "audio/mpeg",
+    "audio/mp3": "audio/mpeg",
+    "audio/wav": "audio/wav",
+    "audio/x-wav": "audio/wav",
+    "audio/wave": "audio/wav",
+}
 
 
 @asynccontextmanager
@@ -128,68 +148,33 @@ def obtener_catalogos() -> dict[str, object]:
     }
 
 
-@app.post("/api/analizar-visual", response_model=ReporteAuditoria)
-async def analizar_visual(
-    imagen: UploadFile = File(..., description="Fotografía del espacio de trabajo (solo RAM)."),
-    rubro_ui: RubroUI = Form(...),
-    region: str = Form("LIMA"),
-    tipo_empresa: TipoEmpresa = Form("micro_remype"),
-    tramo_trabajadores: TramoTrabajadores = Form("1-10"),
-    origen: Literal["foto", "vigia"] = Form("foto"),
+def _lanzar_http_gemini(exc: Exception) -> HTTPException:
+    if isinstance(exc, GeminiInvalidImageError):
+        return HTTPException(status_code=400, detail=str(exc))
+    if isinstance(exc, (GeminiNotConfiguredError, GeminiUnavailableError)):
+        return HTTPException(status_code=503, detail=str(exc))
+    if isinstance(exc, GeminiAuthError):
+        return HTTPException(status_code=401, detail=str(exc))
+    if isinstance(exc, GeminiQuotaError):
+        return HTTPException(status_code=429, detail=str(exc))
+    if isinstance(exc, GeminiTimeoutError):
+        return HTTPException(status_code=504, detail=str(exc))
+    return HTTPException(status_code=502, detail=str(exc))
+
+
+async def _construir_reporte_auditoria(
+    perfil: PerfilMYPE,
+    respuesta_gemini: RespuestaVisualGemini,
+    resumen_mtpe: ResumenMTPE,
+    modelo_usado: str,
+    origen: str = "foto",
+    t_gemini: float = 0.0,
+    t_total_inicio: float | None = None,
+    image_bytes_para_vigia: bytes | None = None,
 ) -> ReporteAuditoria:
-    """Pipeline completo: MTPE -> Gemini Vision (box_2d) -> Severidad/Costo -> RAG -> SUNAFIL -> Pre-IPERC."""
-    content_type = (imagen.content_type or "image/jpeg").lower().split(";")[0].strip()
-    if content_type not in _ALLOWED_MIME_TYPES:
-        raise HTTPException(
-            status_code=400,
-            detail="Formato de imagen no soportado. Usa JPG, PNG o WEBP.",
-        )
+    """Pipeline compartido: Severidad->Costo, RAG en lote, SUNAFIL 2026 y Pre-IPERC."""
+    inicio = t_total_inicio if t_total_inicio is not None else time.perf_counter()
 
-    image_bytes = await imagen.read()
-    if not image_bytes:
-        raise HTTPException(status_code=400, detail="El archivo de imagen está vacío.")
-    if len(image_bytes) > _MAX_IMAGE_BYTES:
-        raise HTTPException(
-            status_code=413,
-            detail="La imagen supera el límite de 10 MB para procesamiento en memoria.",
-        )
-
-    mime_normalizado = "image/jpeg" if content_type == "image/jpg" else content_type
-    perfil = PerfilMYPE(
-        rubro_ui=rubro_ui,
-        region=region.strip() or "LIMA",
-        tipo_empresa=tipo_empresa,
-        tramo_trabajadores=tramo_trabajadores,
-    )
-
-    t_total_inicio = time.perf_counter()
-    resumen_mtpe = mtpe_service.consultar_siniestralidad_mtpe(perfil.rubro_ui, perfil.region)
-
-    t_gemini_inicio = time.perf_counter()
-    try:
-        respuesta_gemini, modelo_usado = await asyncio.to_thread(
-            analizar_imagen_sst,
-            image_bytes=image_bytes,
-            mime_type=mime_normalizado,
-            perfil=perfil,
-            contexto_mtpe=resumen_mtpe,
-            origen=origen,
-        )
-    except GeminiInvalidImageError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except (GeminiNotConfiguredError, GeminiUnavailableError) as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except GeminiAuthError as exc:
-        raise HTTPException(status_code=401, detail=str(exc)) from exc
-    except GeminiQuotaError as exc:
-        raise HTTPException(status_code=429, detail=str(exc)) from exc
-    except GeminiTimeoutError as exc:
-        raise HTTPException(status_code=504, detail=str(exc)) from exc
-    except GeminiServiceError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    t_gemini = time.perf_counter() - t_gemini_inicio
-
-    # Regla HCI: orden estricto Severidad (MUY_GRAVE > GRAVE > LEVE) -> Costo (CERO -> INVERSION)
     hallazgos_crudos = (
         []
         if respuesta_gemini.calidad_imagen == "INSUFICIENTE"
@@ -235,12 +220,12 @@ async def analizar_visual(
         )
 
     logger.info(
-        "Pipeline /api/analizar-visual origen=%s modelo=%s gemini=%.2fs rag=%.2fs total=%.2fs hallazgos=%d",
+        "Pipeline PrevénMYPE origen=%s modelo=%s gemini=%.2fs rag=%.2fs total=%.2fs hallazgos=%d",
         origen,
         modelo_usado,
         t_gemini,
         t_rag,
-        time.perf_counter() - t_total_inicio,
+        time.perf_counter() - inicio,
         len(hallazgos_enriquecidos),
     )
 
@@ -256,12 +241,12 @@ async def analizar_visual(
     )
 
     id_alerta_registrada: str | None = None
-    if origen == "vigia" and respuesta_gemini.calidad_imagen == "OK":
+    if origen == "vigia" and respuesta_gemini.calidad_imagen == "OK" and image_bytes_para_vigia:
         hallazgos_criticos = [
             h for h in hallazgos_enriquecidos if h.gravedad_sunafil in {"MUY_GRAVE", "GRAVE"}
         ]
         if hallazgos_criticos:
-            snapshot_b64 = alerts_store.crear_miniatura_base64(image_bytes)
+            snapshot_b64 = alerts_store.crear_miniatura_base64(image_bytes_para_vigia)
             alerta = alerts_store.registrar_alerta(
                 perfil=perfil,
                 hallazgos_criticos=hallazgos_criticos,
@@ -285,6 +270,235 @@ async def analizar_visual(
         nota_metodologica_mtpe=NOTA_METODOLOGICA_MTPE,
         modelo_usado=modelo_usado,
         id_alerta=id_alerta_registrada,
+    )
+
+
+@app.post("/api/analizar-visual", response_model=ReporteAuditoria)
+async def analizar_visual(
+    imagen: UploadFile = File(..., description="Fotografía del espacio de trabajo (solo RAM)."),
+    rubro_ui: RubroUI = Form(...),
+    region: str = Form("LIMA"),
+    tipo_empresa: TipoEmpresa = Form("micro_remype"),
+    tramo_trabajadores: TramoTrabajadores = Form("1-10"),
+    origen: Literal["foto", "vigia"] = Form("foto"),
+) -> ReporteAuditoria:
+    """Pipeline visual: MTPE -> Gemini Vision (box_2d) -> Severidad/Costo -> RAG -> SUNAFIL -> Pre-IPERC."""
+    content_type = (imagen.content_type or "image/jpeg").lower().split(";")[0].strip()
+    if content_type not in _ALLOWED_MIME_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="Formato de imagen no soportado. Usa JPG, PNG o WEBP.",
+        )
+
+    image_bytes = await imagen.read()
+    if not image_bytes:
+        raise HTTPException(status_code=400, detail="El archivo de imagen está vacío.")
+    if len(image_bytes) > _MAX_IMAGE_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="La imagen supera el límite de 10 MB para procesamiento en memoria.",
+        )
+
+    mime_normalizado = "image/jpeg" if content_type == "image/jpg" else content_type
+    perfil = PerfilMYPE(
+        rubro_ui=rubro_ui,
+        region=region.strip() or "LIMA",
+        tipo_empresa=tipo_empresa,
+        tramo_trabajadores=tramo_trabajadores,
+    )
+
+    t_total_inicio = time.perf_counter()
+    resumen_mtpe = mtpe_service.consultar_siniestralidad_mtpe(perfil.rubro_ui, perfil.region)
+
+    t_gemini_inicio = time.perf_counter()
+    try:
+        respuesta_gemini, modelo_usado = await asyncio.to_thread(
+            analizar_imagen_sst,
+            image_bytes=image_bytes,
+            mime_type=mime_normalizado,
+            perfil=perfil,
+            contexto_mtpe=resumen_mtpe,
+            origen=origen,
+        )
+    except GeminiServiceError as exc:
+        raise _lanzar_http_gemini(exc) from exc
+    t_gemini = time.perf_counter() - t_gemini_inicio
+
+    return await _construir_reporte_auditoria(
+        perfil=perfil,
+        respuesta_gemini=respuesta_gemini,
+        resumen_mtpe=resumen_mtpe,
+        modelo_usado=modelo_usado,
+        origen=origen,
+        t_gemini=t_gemini,
+        t_total_inicio=t_total_inicio,
+        image_bytes_para_vigia=image_bytes,
+    )
+
+
+@app.post("/api/analizar-voz", response_model=ReporteAuditoria)
+async def analizar_voz(
+    audio: UploadFile = File(..., description="Nota de voz del usuario (solo RAM)."),
+    imagen: UploadFile | None = File(None, description="Foto de apoyo opcional (solo RAM)."),
+    rubro_ui: RubroUI = Form(...),
+    region: str = Form("LIMA"),
+    tipo_empresa: TipoEmpresa = Form("micro_remype"),
+    tramo_trabajadores: TramoTrabajadores = Form("1-10"),
+) -> ReporteAuditoria:
+    """Carril inclusivo de Audio Guiado (+ foto opcional) en memoria RAM."""
+    audio_ct = (audio.content_type or "audio/webm").lower().split(";")[0].strip()
+    audio_mime = _AUDIO_MIME_ALIASES.get(audio_ct)
+    if not audio_mime:
+        raise HTTPException(
+            status_code=400,
+            detail="Formato de audio no soportado. Usa WebM, OGG, MP4/M4A, MP3 o WAV.",
+        )
+
+    audio_bytes = await audio.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="La nota de voz está vacía.")
+    if len(audio_bytes) > _MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="El audio supera el límite de 10 MB.")
+
+    image_bytes: bytes | None = None
+    image_mime: str | None = None
+    if imagen is not None and imagen.filename:
+        img_ct = (imagen.content_type or "image/jpeg").lower().split(";")[0].strip()
+        if img_ct not in _ALLOWED_MIME_TYPES:
+            raise HTTPException(
+                status_code=400,
+                detail="Formato de foto de apoyo no soportado. Usa JPG, PNG o WEBP.",
+            )
+        image_bytes = await imagen.read()
+        if len(image_bytes) > _MAX_IMAGE_BYTES:
+            raise HTTPException(status_code=413, detail="La foto de apoyo supera 10 MB.")
+        if image_bytes:
+            image_mime = "image/jpeg" if img_ct == "image/jpg" else img_ct
+        else:
+            image_bytes = None
+
+    perfil = PerfilMYPE(
+        rubro_ui=rubro_ui,
+        region=region.strip() or "LIMA",
+        tipo_empresa=tipo_empresa,
+        tramo_trabajadores=tramo_trabajadores,
+    )
+    t_total_inicio = time.perf_counter()
+    resumen_mtpe = mtpe_service.consultar_siniestralidad_mtpe(perfil.rubro_ui, perfil.region)
+
+    t_gemini_inicio = time.perf_counter()
+    try:
+        respuesta_gemini, modelo_usado = await asyncio.to_thread(
+            analizar_audio_sst,
+            audio_bytes=audio_bytes,
+            audio_mime=audio_mime,
+            perfil=perfil,
+            contexto_mtpe=resumen_mtpe,
+            image_bytes=image_bytes,
+            image_mime=image_mime,
+        )
+    except GeminiServiceError as exc:
+        raise _lanzar_http_gemini(exc) from exc
+    t_gemini = time.perf_counter() - t_gemini_inicio
+
+    return await _construir_reporte_auditoria(
+        perfil=perfil,
+        respuesta_gemini=respuesta_gemini,
+        resumen_mtpe=resumen_mtpe,
+        modelo_usado=modelo_usado,
+        origen="voz",
+        t_gemini=t_gemini,
+        t_total_inicio=t_total_inicio,
+    )
+
+
+@app.get("/api/entrevista-mtpe/preguntas", response_model=list[PreguntaEntrevistaMTPE])
+def obtener_preguntas_entrevista_mtpe(
+    rubro_ui: RubroUI,
+    region: str = "LIMA",
+) -> list[PreguntaEntrevistaMTPE]:
+    """Genera 5 preguntas rápidas combinando el rubro y los riesgos reales del MTPE."""
+    rubro_cfg = RUBROS_UI[rubro_ui]
+    resumen = mtpe_service.consultar_siniestralidad_mtpe(rubro_ui, region)
+
+    preguntas: list[PreguntaEntrevistaMTPE] = []
+    for idx, texto in enumerate(rubro_cfg["preguntas_disparadoras"][:3], start=1):
+        preguntas.append(
+            PreguntaEntrevistaMTPE(
+                id_pregunta=f"P-{idx:02d}",
+                texto=texto,
+                causa_mtpe_relacionada=f"Riesgo operativo típico de {rubro_cfg['etiqueta']}",
+                categoria_sst="Locativo" if idx == 2 else "Mecánico",
+            )
+        )
+
+    top_acc = (
+        resumen.top_causas_accidentes[0].nombre
+        if resumen.top_causas_accidentes
+        else "CAÍDAS O GOLPES EN EL LOCAL"
+    )
+    preguntas.append(
+        PreguntaEntrevistaMTPE(
+            id_pregunta="P-04",
+            texto=(
+                f"En tu rubro el MTPE registra accidentes graves por '{top_acc}'. "
+                "¿Cuentan con orden, protecciones físicas y señalización para evitar este peligro?"
+            ),
+            causa_mtpe_relacionada=f"MTPE Accidentes Mortales: {top_acc}",
+            categoria_sst="General",
+        )
+    )
+
+    top_enf = (
+        resumen.top_enfermedades[0].nombre
+        if resumen.top_enfermedades
+        else "RUIDO O POSTURAS FORZADAS"
+    )
+    preguntas.append(
+        PreguntaEntrevistaMTPE(
+            id_pregunta="P-05",
+            texto=(
+                f"En tu sector se notifican enfermedades como '{top_enf}'. "
+                "¿El personal usa protección auditiva/respiratoria o hace pausas en tareas repetitivas?"
+            ),
+            causa_mtpe_relacionada=f"MTPE Enfermedades Ocupacionales: {top_enf}",
+            categoria_sst="EPP",
+        )
+    )
+    return preguntas
+
+
+@app.post("/api/entrevista-mtpe/evaluar", response_model=ReporteAuditoria)
+async def evaluar_entrevista_mtpe(
+    payload: SolicitudEntrevistaEvaluar,
+) -> ReporteAuditoria:
+    """Evalúa las respuestas de la entrevista rápida MTPE y devuelve ReporteAuditoria."""
+    t_total_inicio = time.perf_counter()
+    resumen_mtpe = mtpe_service.consultar_siniestralidad_mtpe(
+        payload.perfil.rubro_ui,
+        payload.perfil.region,
+    )
+
+    t_gemini_inicio = time.perf_counter()
+    try:
+        respuesta_gemini, modelo_usado = await asyncio.to_thread(
+            evaluar_entrevista_sst,
+            perfil=payload.perfil,
+            contexto_mtpe=resumen_mtpe,
+            respuestas=payload.respuestas,
+        )
+    except GeminiServiceError as exc:
+        raise _lanzar_http_gemini(exc) from exc
+    t_gemini = time.perf_counter() - t_gemini_inicio
+
+    return await _construir_reporte_auditoria(
+        perfil=payload.perfil,
+        respuesta_gemini=respuesta_gemini,
+        resumen_mtpe=resumen_mtpe,
+        modelo_usado=modelo_usado,
+        origen="entrevista",
+        t_gemini=t_gemini,
+        t_total_inicio=t_total_inicio,
     )
 
 

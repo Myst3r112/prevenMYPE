@@ -151,10 +151,10 @@
           <span>Subir o tomar foto</span>
           <small class="tab-tag tab-tag-live">Disponible</small>
         </button>
-        <button type="button" class="mode-tab is-disabled" role="tab" aria-selected="false" disabled
-                title="Disponible en el Corte 3B">
+        <button type="button" class="mode-tab" role="tab" aria-selected="false"
+                data-mode-tab="inclusivo">
           <span>Voz / Preguntas rápidas</span>
-          <small class="tab-tag">Siguiente corte (3B)</small>
+          <small class="tab-tag tab-tag-live">Disponible</small>
         </button>
       </div>
 
@@ -311,6 +311,92 @@
             <li data-load-step="2">3. Consultando Ley 29783 y datos MTPE</li>
             <li data-load-step="3">4. Calculando multas SUNAFIL 2026</li>
           </ol>
+        </div>
+      </div>
+
+      <!-- PESTAÑA 3: VOZ / PREGUNTAS RÁPIDAS (CORTE 3B) -->
+      <div id="panel-inclusivo" class="mode-panel is-hidden">
+        <div class="submode-tabs" role="tablist" aria-label="Opciones sin cámara fija">
+          <button type="button" id="btn-sub-voz" class="submode-tab is-active" role="tab" aria-selected="true">
+            Nota de voz guiada (20–30 s)
+          </button>
+          <button type="button" id="btn-sub-entrevista" class="submode-tab" role="tab" aria-selected="false">
+            Entrevista rápida MTPE (5 preguntas)
+          </button>
+        </div>
+
+        <!-- SUB-MODO A: AUDIO GUIADO -->
+        <div id="inclusivo-sub-voz" class="submode-panel">
+          <div class="card guide-card">
+            <h3>Cuéntanos con tu voz (20–30 segundos)</h3>
+            <p class="muted-text">Para no quedarte en blanco, responde en tu nota de voz estas 3 preguntas de tu rubro:</p>
+            <ol id="voz-preguntas-guia" class="mini-list"></ol>
+          </div>
+
+          <div class="card">
+            <div class="voz-controls">
+              <button type="button" id="btn-voz-record" class="btn btn-primary">
+                Grabar nota de voz
+              </button>
+              <button type="button" id="btn-voz-stop" class="btn btn-secondary is-hidden">
+                Detener grabación
+              </button>
+              <span id="voz-timer" class="count-pill">00:00 / 00:35</span>
+            </div>
+
+            <div class="voz-upload-alt">
+              <label for="voz-file-input" class="btn btn-outline btn-sm">
+                Subir audio (.mp3/.wav/.ogg/.m4a)
+              </label>
+              <input id="voz-file-input" type="file" accept="audio/*" class="sr-only">
+              <span id="voz-file-meta" class="muted-text">Se procesa solo en RAM, nunca se guarda.</span>
+            </div>
+
+            <audio id="voz-audio-player" controls class="voz-audio-player is-hidden"></audio>
+
+            <div class="voz-foto-opcional">
+              <label for="voz-foto-input" class="btn btn-outline btn-sm">
+                Adjuntar 1 foto de apoyo (opcional)
+              </label>
+              <input id="voz-foto-input" type="file" accept="image/*" class="sr-only">
+              <span id="voz-foto-meta" class="muted-text">Opcional: sirve para reforzar puntos visibles.</span>
+            </div>
+
+            <div class="voz-submit-row">
+              <button type="button" id="btn-voz-analizar" class="btn btn-primary btn-full" disabled>
+                Analizar mi audio ahora
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <button type="button" id="btn-ir-entrevista" class="btn btn-outline btn-full">
+              ¿Mucho ruido o sin micrófono? Responde 5 preguntas rápidas
+            </button>
+          </div>
+        </div>
+
+        <!-- SUB-MODO B: ENTREVISTA RÁPIDA MTPE -->
+        <div id="inclusivo-sub-entrevista" class="submode-panel is-hidden">
+          <div class="card guide-card">
+            <h3>Entrevista rápida basada en el Ministerio de Trabajo</h3>
+            <p class="muted-text">
+              Sin cámara ni micrófono: toca una respuesta por pregunta para armar tu plan preventivo y Pre-IPERC.
+            </p>
+          </div>
+
+          <div id="entrevista-preguntas-list" class="entrevista-list">
+            <p class="muted-text">Cargando preguntas del rubro...</p>
+          </div>
+
+          <button type="button" id="btn-entrevista-evaluar" class="btn btn-primary btn-full" disabled>
+            Generar mi Plan de Prevención
+          </button>
+        </div>
+
+        <div id="inclusivo-loading" class="card loading-panel is-hidden" aria-live="polite">
+          <h3>Procesando tu revisión preventiva...</h3>
+          <p class="muted-text">Consultando Ley 29783, estadísticas MTPE y multas SUNAFIL 2026.</p>
         </div>
       </div>
     </section>

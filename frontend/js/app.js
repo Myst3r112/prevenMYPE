@@ -11,6 +11,7 @@ import {
   renderPreIPERC,
   renderResumenImpacto,
 } from "/static/js/reporte_ui.js";
+import { InclusivoController } from "/static/js/inclusivo_ui.js";
 import { VigiaController } from "/static/js/vigia_camera.js";
 
 const ICONOS_RUBRO = {
@@ -31,6 +32,8 @@ const state = {
   tramo_trabajadores: "1-10",
   fotoComprimida: null,
   vigiaSnapshotUrl: null,
+  inclusivoSnapshotUrl: null,
+  catalogosRubros: [],
   reporte: null,
   dismissedIds: new Set(),
   selectedId: null,
@@ -40,6 +43,7 @@ const state = {
 
 let overlay = null;
 let vigia = null;
+let inclusivo = null;
 let loadingTimer = null;
 let lastRetryAction = null;
 
@@ -53,6 +57,7 @@ const els = {
   modeTabs: document.querySelectorAll("[data-mode-tab]"),
   panelVigia: document.getElementById("panel-vigia"),
   panelFoto: document.getElementById("panel-foto"),
+  panelInclusivo: document.getElementById("panel-inclusivo"),
   fotoInput: document.getElementById("foto-input"),
   fotoMeta: document.getElementById("foto-meta"),
   previewWrapper: document.getElementById("preview-wrapper"),
@@ -131,6 +136,9 @@ function actualizarStickyFooter() {
     if (state.activeModeTab === "vigia") {
       els.stickyPrimary.textContent = "Analizar instante ahora";
       els.stickyPrimary.disabled = !vigia?.isActive || vigia?.inFlight;
+    } else if (state.activeModeTab === "inclusivo") {
+      els.stickyPrimary.textContent = inclusivo?.getPrimaryButtonLabel() || "Analizar ahora";
+      els.stickyPrimary.disabled = !inclusivo?.canSubmitActive();
     } else {
       els.stickyPrimary.textContent = state.isLoading ? "Analizando foto..." : "Analizar foto ahora";
       els.stickyPrimary.disabled = state.isLoading || !state.fotoComprimida;
@@ -152,8 +160,12 @@ function cambiarPestanaModo(tab) {
   });
   els.panelVigia.classList.toggle("is-hidden", tab !== "vigia");
   els.panelFoto.classList.toggle("is-hidden", tab !== "foto");
+  els.panelInclusivo.classList.toggle("is-hidden", tab !== "inclusivo");
   if (tab !== "vigia" && vigia?.isActive) {
     vigia.stop();
+  }
+  if (tab === "inclusivo") {
+    inclusivo?.syncPerfil();
   }
   actualizarStickyFooter();
 }
@@ -198,6 +210,7 @@ function marcarRadioVisual(container, selector) {
 
 function renderCatalogos(catalogos) {
   const rubros = catalogos.rubros || [];
+  state.catalogosRubros = rubros;
   if (rubros.length > 0) {
     state.rubro_ui = rubros[0].codigo;
     els.rubrosGrid.innerHTML = rubros
@@ -260,25 +273,30 @@ async function mostrarResultados(reporte) {
   els.printDisclaimer.textContent = reporte.aviso_limites;
 
   const esInsuficiente = reporte.calidad_imagen === "INSUFICIENTE";
+  const imagenUrl =
+    state.activeModeTab === "vigia"
+      ? state.vigiaSnapshotUrl
+      : state.activeModeTab === "inclusivo"
+      ? state.inclusivoSnapshotUrl
+      : state.fotoComprimida?.previewUrl;
+
+  const mostrarVisor = !esInsuficiente && Boolean(imagenUrl);
   els.insuficientePanel.classList.toggle("is-hidden", !esInsuficiente);
-  els.visorCard.classList.toggle("is-hidden", esInsuficiente);
+  els.visorCard.classList.toggle("is-hidden", !mostrarVisor);
   els.hallazgosSection.classList.toggle("is-hidden", esInsuficiente);
 
   if (esInsuficiente) {
     els.insuficienteMensaje.textContent = reporte.mensaje_calidad;
-  } else {
-    const imagenUrl = state.vigiaSnapshotUrl || state.fotoComprimida?.previewUrl;
-    if (imagenUrl) {
-      els.resumenEspacioText.textContent = reporte.resumen_espacio;
-      await overlay.load(imagenUrl, reporte.hallazgos);
-    }
+  } else if (mostrarVisor) {
+    els.resumenEspacioText.textContent = reporte.resumen_espacio;
+    await overlay.load(imagenUrl, reporte.hallazgos);
   }
 
   renderResumenImpacto(els.resumenImpacto, reporte);
   renderObligaciones(els.obligacionesSection, reporte.obligaciones_mype);
   refrescarHallazgosYTabla();
   irAPaso(3);
-  if (!esInsuficiente) {
+  if (mostrarVisor) {
     overlay?.draw();
   }
 }
@@ -360,11 +378,13 @@ function enlazarEventos() {
     if (e.target.name === "rubro_ui") {
       state.rubro_ui = e.target.value;
       marcarRadioVisual(els.rubrosGrid, ".rubro-card");
+      inclusivo?.syncPerfil();
     }
   });
 
   els.regionSelect.addEventListener("change", () => {
     state.region = els.regionSelect.value;
+    inclusivo?.syncPerfil();
   });
 
   els.tipoEmpresaGroup.addEventListener("change", (e) => {
@@ -403,6 +423,8 @@ function enlazarEventos() {
     } else if (state.currentStep === 2) {
       if (state.activeModeTab === "vigia") {
         vigia?.analyzeFrame(true);
+      } else if (state.activeModeTab === "inclusivo") {
+        inclusivo?.submitActive();
       } else {
         ejecutarAnalisis();
       }
@@ -510,9 +532,49 @@ async function init() {
   document.getElementById("vigia-video").addEventListener("playing", actualizarStickyFooter);
   document.getElementById("btn-vigia-stop").addEventListener("click", actualizarStickyFooter);
 
+  inclusivo = new InclusivoController(
+    {
+      btnSubVoz: document.getElementById("btn-sub-voz"),
+      btnSubEntrevista: document.getElementById("btn-sub-entrevista"),
+      btnIrEntrevista: document.getElementById("btn-ir-entrevista"),
+      subVozPanel: document.getElementById("inclusivo-sub-voz"),
+      subEntrevistaPanel: document.getElementById("inclusivo-sub-entrevista"),
+      vozGuiaList: document.getElementById("voz-preguntas-guia"),
+      btnRecord: document.getElementById("btn-voz-record"),
+      btnStop: document.getElementById("btn-voz-stop"),
+      timer: document.getElementById("voz-timer"),
+      fileInput: document.getElementById("voz-file-input"),
+      fileMeta: document.getElementById("voz-file-meta"),
+      audioPlayer: document.getElementById("voz-audio-player"),
+      fotoInput: document.getElementById("voz-foto-input"),
+      fotoMeta: document.getElementById("voz-foto-meta"),
+      btnAnalizarAudio: document.getElementById("btn-voz-analizar"),
+      entrevistaList: document.getElementById("entrevista-preguntas-list"),
+      btnEvaluarEntrevista: document.getElementById("btn-entrevista-evaluar"),
+      loadingBox: document.getElementById("inclusivo-loading"),
+    },
+    () => ({
+      rubro_ui: state.rubro_ui,
+      region: state.region,
+      tipo_empresa: state.tipo_empresa,
+      tramo_trabajadores: state.tramo_trabajadores,
+    }),
+    () => {
+      const found = state.catalogosRubros.find((r) => r.codigo === state.rubro_ui);
+      return found?.preguntas_disparadoras || [];
+    },
+    async (reporte, optionalImageUrl) => {
+      state.inclusivoSnapshotUrl = optionalImageUrl || null;
+      await mostrarResultados(reporte);
+    },
+    (msg, retryFn) => mostrarError(msg, retryFn),
+    actualizarStickyFooter
+  );
+
   enlazarEventos();
   actualizarStickyFooter();
   await cargarCatalogosIniciales();
+  inclusivo.syncPerfil();
 }
 
 init();

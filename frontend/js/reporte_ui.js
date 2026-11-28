@@ -17,7 +17,7 @@ const ETIQUETAS_COSTO = {
 
 const ETIQUETAS_CERTEZA = {
   CONFIRMADO_VISUAL: "Confirmado en imagen",
-  DECLARADO_POR_USUARIO: "Declarado por usuario",
+  DECLARADO_POR_USUARIO: "Declarado por usuario (Audio / Entrevista)",
 };
 
 function esc(valor) {

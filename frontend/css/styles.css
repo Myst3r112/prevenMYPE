@@ -1225,6 +1225,100 @@ a:focus-visible {
   margin: 10px 0;
 }
 
+/* Carriles inclusivos: Voz Guiada y Entrevista MTPE (Corte 3B) */
+.submode-tabs {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+@media (min-width: 600px) {
+  .submode-tabs {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.submode-tab {
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 2px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.submode-tab.is-active {
+  border-color: var(--primary);
+  background: #e8f1fb;
+  color: var(--primary);
+}
+
+.voz-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.voz-upload-alt,
+.voz-foto-opcional {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.voz-audio-player {
+  width: 100%;
+  margin-top: 14px;
+}
+
+.voz-submit-row {
+  margin-top: 16px;
+}
+
+.entrevista-list {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.entrevista-causa {
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.entrevista-q {
+  margin: 0 0 12px;
+  font-size: 1rem;
+}
+
+.entrevista-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+@media (min-width: 600px) {
+  .entrevista-options-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.entrevista-btn.is-selected {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+
 .print-only {
   display: none;
 }

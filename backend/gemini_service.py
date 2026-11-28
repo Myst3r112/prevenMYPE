@@ -20,8 +20,18 @@ from backend.config import (
     get_gemini_api_keys,
     is_gemini_configured,
 )
-from backend.prompts import construir_prompt_sistema, construir_prompt_usuario
-from backend.schemas import PerfilMYPE, RespuestaVisualGemini, ResumenMTPE
+from backend.prompts import (
+    construir_prompt_audio,
+    construir_prompt_entrevista,
+    construir_prompt_sistema,
+    construir_prompt_usuario,
+)
+from backend.schemas import (
+    PerfilMYPE,
+    RespuestaPreguntaEntrevista,
+    RespuestaVisualGemini,
+    ResumenMTPE,
+)
 
 logger = logging.getLogger(__name__)
 _agotados_hoy: set[tuple[str, str]] = set()
@@ -99,30 +109,24 @@ def _clasificar_error_api(exc: genai_errors.APIError) -> tuple[bool, bool, bool]
     return es_429, es_503, es_404
 
 
-def analizar_imagen_sst(
-    image_bytes: bytes,
-    mime_type: str,
-    perfil: PerfilMYPE,
-    contexto_mtpe: ResumenMTPE,
+def _invocar_gemini_estructurado(
+    contents: list[object],
+    system_prompt: str,
+    origen: str,
     model_name: str | None = None,
-    origen: str = "foto",
 ) -> tuple[RespuestaVisualGemini, str]:
-    """Ejecuta el análisis visual multimodal rotando pares (api_key, modelo) en RAM."""
+    """Ejecuta Gemini con rotación de pares (api_key, modelo), RAM Zero-PII y JSON estricto."""
     api_keys = get_gemini_api_keys()
     if not api_keys or not is_gemini_configured():
         raise GeminiNotConfiguredError(
             "GEMINI_API_KEY no está configurada en .env o tiene el valor de ejemplo."
         )
 
-    _validar_imagen_en_ram(image_bytes)
     modelo_principal = (model_name or GEMINI_MODEL).strip()
     modelos_candidatos: list[str] = [modelo_principal]
     for fb in GEMINI_FALLBACK_MODELS:
         if fb and fb not in modelos_candidatos:
             modelos_candidatos.append(fb)
-
-    system_prompt = construir_prompt_sistema(perfil, contexto_mtpe)
-    user_prompt = construir_prompt_usuario(perfil, origen=origen)
 
     base_config_kwargs: dict[str, object] = {
         "system_instruction": system_prompt,
@@ -140,11 +144,6 @@ def analizar_imagen_sst(
             )
         except Exception:
             config_preferida = config_sin_thinking
-
-    contents = [
-        types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
-        user_prompt,
-    ]
 
     t_inicio = time.perf_counter()
     response = None
@@ -181,9 +180,7 @@ def analizar_imagen_sst(
                 except genai_errors.APIError as exc:
                     msg = str(exc)
                     status_code = getattr(exc, "code", None)
-                    if usar_thinking and (
-                        "thinking" in msg.lower() or status_code == 400
-                    ):
+                    if usar_thinking and ("thinking" in msg.lower() or status_code == 400):
                         usar_thinking = False
                         logger.info("Modelo %s no aceptó thinking_config, reintentando sin él.", candidato)
                         continue
@@ -229,12 +226,7 @@ def analizar_imagen_sst(
             break
 
     if response is None:
-        if vio_429 and not vio_503:
-            raise GeminiQuotaError(
-                "Se alcanzó el límite gratuito diario en los modelos/claves configurados. "
-                "Agrega otra API Key en .env o espera el reinicio."
-            )
-        if vio_429 and pares_probados == 0:
+        if (vio_429 and not vio_503) or (vio_429 and pares_probados == 0):
             raise GeminiQuotaError(
                 "Se alcanzó el límite gratuito diario en los modelos/claves configurados. "
                 "Agrega otra API Key en .env o espera el reinicio."
@@ -265,3 +257,74 @@ def analizar_imagen_sst(
         time.perf_counter() - t_inicio,
     )
     return _sanitizar_respuesta(parsed), modelo_usado
+
+
+def analizar_imagen_sst(
+    image_bytes: bytes,
+    mime_type: str,
+    perfil: PerfilMYPE,
+    contexto_mtpe: ResumenMTPE,
+    model_name: str | None = None,
+    origen: str = "foto",
+) -> tuple[RespuestaVisualGemini, str]:
+    """Ejecuta el análisis visual multimodal con reintentos y fallback automático en RAM."""
+    _validar_imagen_en_ram(image_bytes)
+    system_prompt = construir_prompt_sistema(perfil, contexto_mtpe)
+    user_prompt = construir_prompt_usuario(perfil, origen=origen)
+    contents = [
+        types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+        user_prompt,
+    ]
+    return _invocar_gemini_estructurado(contents, system_prompt, origen=origen, model_name=model_name)
+
+
+def analizar_audio_sst(
+    audio_bytes: bytes,
+    audio_mime: str,
+    perfil: PerfilMYPE,
+    contexto_mtpe: ResumenMTPE,
+    image_bytes: bytes | None = None,
+    image_mime: str | None = None,
+    model_name: str | None = None,
+) -> tuple[RespuestaVisualGemini, str]:
+    """Analiza una nota de voz (y foto opcional) solo en memoria RAM."""
+    if not audio_bytes:
+        raise GeminiServiceError("El archivo de audio está vacío.")
+    tiene_imagen = bool(image_bytes and image_mime)
+    if tiene_imagen and image_bytes is not None:
+        _validar_imagen_en_ram(image_bytes)
+
+    system_prompt, user_prompt = construir_prompt_audio(perfil, contexto_mtpe, tiene_imagen)
+    contents: list[object] = [types.Part.from_bytes(data=audio_bytes, mime_type=audio_mime)]
+    if tiene_imagen and image_bytes is not None and image_mime is not None:
+        contents.append(types.Part.from_bytes(data=image_bytes, mime_type=image_mime))
+    contents.append(user_prompt)
+
+    parsed, modelo_usado = _invocar_gemini_estructurado(
+        contents, system_prompt, origen="voz", model_name=model_name
+    )
+    for h in parsed.hallazgos:
+        if not tiene_imagen or h.tipo_evidencia == "CONTEXTO_VOZ_O_TEXTO":
+            h.tipo_evidencia = "CONTEXTO_VOZ_O_TEXTO"
+            h.nivel_certeza = "DECLARADO_POR_USUARIO"
+            h.box_2d = None
+    return parsed, modelo_usado
+
+
+def evaluar_entrevista_sst(
+    perfil: PerfilMYPE,
+    contexto_mtpe: ResumenMTPE,
+    respuestas: list[RespuestaPreguntaEntrevista],
+    model_name: str | None = None,
+) -> tuple[RespuestaVisualGemini, str]:
+    """Evalúa las respuestas de la entrevista rápida MTPE devolviendo hallazgos estructurados."""
+    system_prompt, user_prompt = construir_prompt_entrevista(perfil, contexto_mtpe, respuestas)
+    parsed, modelo_usado = _invocar_gemini_estructurado(
+        [user_prompt], system_prompt, origen="entrevista", model_name=model_name
+    )
+    parsed.calidad_imagen = "OK"
+    for h in parsed.hallazgos:
+        h.tipo_evidencia = "CONTEXTO_VOZ_O_TEXTO"
+        h.nivel_certeza = "DECLARADO_POR_USUARIO"
+        h.box_2d = None
+    return parsed, modelo_usado

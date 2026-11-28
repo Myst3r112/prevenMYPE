@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from backend.config import RUBROS_UI
-from backend.schemas import PerfilMYPE, ResumenMTPE
+from backend.schemas import PerfilMYPE, RespuestaPreguntaEntrevista, ResumenMTPE
 
 
 def _formatear_top(items: list) -> str:
@@ -63,3 +63,62 @@ def construir_prompt_usuario(perfil: PerfilMYPE, origen: str = "foto") -> str:
             "directas de 1 a 2 frases cortas."
         )
     return base
+
+
+def construir_prompt_audio(
+    perfil: PerfilMYPE,
+    contexto_mtpe: ResumenMTPE,
+    tiene_imagen: bool,
+) -> tuple[str, str]:
+    """Devuelve (system_prompt, user_prompt) para el carril de Audio Guiado."""
+    system_base = construir_prompt_sistema(perfil, contexto_mtpe)
+    regla_audio = (
+        "\n\nREGLAS ADICIONALES PARA NOTA DE VOZ GUIADA:\n"
+        "- Estás escuchando una nota de voz de un dueño o trabajador de MYPE peruana.\n"
+        "- Extrae los riesgos físicos, ambientales (ruido, polvo, calor, gases), ergonómicos o de organización que describe.\n"
+        "- Para todo hallazgo proveniente de lo narrado en el audio: usa `tipo_evidencia = \"CONTEXTO_VOZ_O_TEXTO\"`, "
+        "`nivel_certeza = \"DECLARADO_POR_USUARIO\"` y `box_2d = null`.\n"
+        + (
+            "- Se adjuntó una foto de apoyo: solo usa `tipo_evidencia = \"VISUAL_DIRECTA\"`, "
+            "`nivel_certeza = \"CONFIRMADO_VISUAL\"` y `box_2d` si el peligro se ve claramente en la imagen.\n"
+            if tiene_imagen
+            else "- No hay fotografía adjunta: marca `calidad_imagen = \"OK\"` si el audio es comprensible, "
+            "y `\"INSUFICIENTE\"` únicamente si el audio está mudo o ininteligible.\n"
+        )
+        + "- Nunca uses la palabra \"Cumples\" ni juzgues personas."
+    )
+    user_prompt = (
+        f"Escucha atentamente esta nota de voz sobre un negocio de rubro '{perfil.rubro_ui}' "
+        f"en '{perfil.region}'"
+        + (" y revisa también la foto de apoyo adjunta." if tiene_imagen else ".")
+        + " Devuelve los hallazgos priorizados en lenguaje cotidiano peruano."
+    )
+    return system_base + regla_audio, user_prompt
+
+
+def construir_prompt_entrevista(
+    perfil: PerfilMYPE,
+    contexto_mtpe: ResumenMTPE,
+    respuestas: list[RespuestaPreguntaEntrevista],
+) -> tuple[str, str]:
+    """Devuelve (system_prompt, user_prompt) para el carril de Entrevista Rápida MTPE."""
+    system_base = construir_prompt_sistema(perfil, contexto_mtpe)
+    regla_entrevista = (
+        "\n\nREGLAS ADICIONALES PARA ENTREVISTA RÁPIDA MTPE:\n"
+        "- No hay foto ni audio: evalúa exclusivamente las respuestas de Sí / A veces / No / No aplica.\n"
+        "- Marca `calidad_imagen = \"OK\"` siempre.\n"
+        "- Todos los hallazgos deben tener `tipo_evidencia = \"CONTEXTO_VOZ_O_TEXTO\"`, "
+        "`nivel_certeza = \"DECLARADO_POR_USUARIO\"` y `box_2d = null`.\n"
+        "- Las respuestas `NO` o `A_VECES` a medidas preventivas clave indican brechas reales; "
+        "si todo fue `SI`, devuelve hallazgos vacío `[]` sin usar jamás la palabra \"Cumples\"."
+    )
+    lineas_resp = []
+    for r in respuestas:
+        nota = f" (Nota: {r.nota_opcional})" if r.nota_opcional else ""
+        lineas_resp.append(f"- [{r.id_pregunta}] {r.pregunta} -> Respuesta: {r.respuesta}{nota}")
+
+    user_prompt = (
+        f"Evalúa estas respuestas del responsable de un negocio '{perfil.rubro_ui}' en '{perfil.region}':\n"
+        + "\n".join(lineas_resp)
+    )
+    return system_base + regla_entrevista, user_prompt

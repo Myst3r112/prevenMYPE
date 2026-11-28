@@ -214,3 +214,31 @@ class ActualizarEstadoAlertaRequest(BaseModel):
     """Cambio de estado humano desde la vista principal o /supervisor."""
 
     estado: Literal["ATENDIDA", "FALSA_ALARMA"]
+
+
+RespuestaEntrevistaValor = Literal["SI", "NO", "A_VECES", "NO_APLICA"]
+
+
+class PreguntaEntrevistaMTPE(BaseModel):
+    """Pregunta rápida combinando disparadores del rubro y datos reales MTPE."""
+
+    id_pregunta: str
+    texto: str
+    causa_mtpe_relacionada: str
+    categoria_sst: str
+
+
+class RespuestaPreguntaEntrevista(BaseModel):
+    """Respuesta de 1 toque a una pregunta de la entrevista MTPE."""
+
+    id_pregunta: str = Field(min_length=1, max_length=40)
+    pregunta: str = Field(min_length=5, max_length=350)
+    respuesta: RespuestaEntrevistaValor
+    nota_opcional: str | None = Field(default=None, max_length=300)
+
+
+class SolicitudEntrevistaEvaluar(BaseModel):
+    """Payload JSON para evaluar la entrevista rápida MTPE."""
+
+    perfil: PerfilMYPE
+    respuestas: list[RespuestaPreguntaEntrevista] = Field(min_length=1, max_length=15)
