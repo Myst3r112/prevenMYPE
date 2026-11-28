@@ -43,6 +43,13 @@ function traducirCategoria(cat) {
   return cat || "General";
 }
 
+function formatoTiempoVideo(segundos) {
+  const total = Math.max(0, Math.floor(Number(segundos) || 0));
+  const mins = String(Math.floor(total / 60)).padStart(2, "0");
+  const secs = String(total % 60).padStart(2, "0");
+  return `${mins}:${secs}`;
+}
+
 export function renderResumenImpacto(container, reporte) {
   const mtpe = reporte.resumen_mtpe;
   const sun = reporte.simulacion_sunafil;
@@ -103,7 +110,14 @@ export function renderResumenImpacto(container, reporte) {
   `;
 }
 
-export function renderHallazgos(container, countBadge, hallazgos, dismissedSet, selectedId) {
+export function renderHallazgos(
+  container,
+  countBadge,
+  hallazgos,
+  dismissedSet,
+  selectedId,
+  esVideo = false
+) {
   const activos = hallazgos.filter((h) => !dismissedSet.has(h.id_hallazgo)).length;
   countBadge.textContent = `${activos} activos de ${hallazgos.length}`;
 
@@ -163,7 +177,11 @@ export function renderHallazgos(container, countBadge, hallazgos, dismissedSet, 
           </details>
           <div class="hallazgo-actions no-print">
             ${
-              Array.isArray(h.box_2d) && h.box_2d.length === 4
+              esVideo && typeof h.timestamp_segundos === "number" && h.timestamp_segundos >= 0
+                ? `<button type="button" class="btn btn-outline btn-sm" data-seek-sec="${h.timestamp_segundos}">
+                     Ir al ${esc(formatoTiempoVideo(h.timestamp_segundos))}
+                   </button>`
+                : !esVideo && Array.isArray(h.box_2d) && h.box_2d.length === 4
                 ? `<button type="button" class="btn btn-outline btn-sm" data-focus-id="${esc(h.id_hallazgo)}">
                      Ubicar en foto
                    </button>`

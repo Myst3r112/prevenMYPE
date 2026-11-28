@@ -193,6 +193,16 @@ export class VigiaController {
     return this.channels.some((c) => c.isActive && Boolean(c.currentAlertId));
   }
 
+  getActiveHallazgoSummaries() {
+    const out = [];
+    for (const ch of this.channels) {
+      for (const h of ch.currentHallazgos || []) {
+        out.push(`[${ch.nombre}] ${h.gravedad_sunafil}: ${h.titulo} — ${h.accion_correctiva}`);
+      }
+    }
+    return out;
+  }
+
   setBackgroundMode(isBackground) {
     const host = this.els.stagesHost;
     const target = isBackground ? this.els.bgDock : this.els.stageSlot;
@@ -274,9 +284,12 @@ export class VigiaController {
       lastSnapshotUrl: null,
       currentAlertId: null,
       currentHallazgos: [],
+      prevHallazgoTitles: [],
+      agentNarrative: "Agente en espera: enciende la cámara o carga un video para vigilar esta zona.",
+      lastTrace: "",
       statusMode: "idle",
       statusText: "VIGILANDO (sin cambios)",
-      quotaHint: "Vigilancia continua activada (cada 6 s). Inicia cámara o video en este canal.",
+      quotaHint: "Vigilancia continua activada (cada 4 s). Inicia cámara o video en este canal.",
       insuficienteMsg: "",
     };
 
@@ -358,7 +371,20 @@ export class VigiaController {
     }
 
     this._renderLiveHallazgos(ch);
+    this._renderAgentBar(ch);
     this.onStateChange?.();
+  }
+
+  _renderAgentBar(ch) {
+    if (this.els.agentNarrative) {
+      this.els.agentNarrative.textContent =
+        ch?.agentNarrative ||
+        "Agente en espera: enciende la cámara o carga un video para vigilar esta zona.";
+    }
+    if (this.els.agentTrace) {
+      this.els.agentTrace.textContent = ch?.lastTrace || "";
+      this.els.agentTrace.classList.toggle("is-hidden", !ch?.lastTrace);
+    }
   }
 
   _renderGlobalControls() {
@@ -582,7 +608,10 @@ export class VigiaController {
     ch.video.removeAttribute("src");
     ch.emptyStage.classList.remove("is-hidden");
     ch.currentHallazgos = [];
+    ch.prevHallazgoTitles = [];
     ch.currentAlertId = null;
+    ch.agentNarrative = `Agente en ${ch.nombre}: vigilancia detenida en este canal.`;
+    ch.lastTrace = "";
     this._drawOverlay(ch);
     this._updateChannelStatus(ch, "idle", "EN ESPERA", "En espera");
     if (ch.id === this.focusedId) {
@@ -612,7 +641,7 @@ export class VigiaController {
     if (!ch.isActive || ch.inFlight || !this.els.autoScanToggle.checked) {
       return;
     }
-    const seconds = Number(this.els.intervalSelect.value || 6);
+    const seconds = Number(this.els.intervalSelect.value || 4);
     ch.timerId = window.setTimeout(() => {
       if (ch.isActive && this.els.autoScanToggle.checked) {
         this.analyzeFrame(ch, false);
@@ -717,13 +746,13 @@ export class VigiaController {
 
   _capturarFrameJpeg(ch) {
     const video = ch.video;
-    const escala = Math.min(1, 800 / Math.max(video.videoWidth, video.videoHeight));
+    const escala = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
     const w = Math.max(1, Math.round(video.videoWidth * escala));
     const h = Math.max(1, Math.round(video.videoHeight * escala));
     ch.captureCanvas.width = w;
     ch.captureCanvas.height = h;
     ch.captureCtx.drawImage(video, 0, 0, w, h);
-    const dataUrl = ch.captureCanvas.toDataURL("image/jpeg", 0.78);
+    const dataUrl = ch.captureCanvas.toDataURL("image/jpeg", 0.72);
 
     return new Promise((resolve, reject) => {
       ch.captureCanvas.toBlob(
@@ -735,7 +764,7 @@ export class VigiaController {
           resolve({ blob, dataUrl });
         },
         "image/jpeg",
-        0.78
+        0.72
       );
     });
   }
@@ -803,6 +832,7 @@ export class VigiaController {
         region: perfil.region,
         tipo_empresa: perfil.tipo_empresa,
         tramo_trabajadores: perfil.tramo_trabajadores,
+        rol_usuario: perfil.rol_usuario || "dueno_mype",
         origen: "vigia",
         camara_id: ch.nombre,
         signal: controller.signal,
@@ -876,6 +906,31 @@ export class VigiaController {
     ch.quotaHint = `Último análisis ${hora} · ${nHallazgos} ${
       nHallazgos === 1 ? "hallazgo" : "hallazgos"
     }`;
+
+    const prevTitles = ch.prevHallazgoTitles || [];
+    const currentTitles = ch.currentHallazgos.map((h) => h.titulo);
+    const prevSet = new Set(prevTitles.map((t) => t.toLowerCase()));
+    const currSet = new Set(currentTitles.map((t) => t.toLowerCase()));
+
+    const nuevos = ch.currentHallazgos.filter((h) => !prevSet.has(h.titulo.toLowerCase()));
+    const resueltos = prevTitles.filter((t) => !currSet.has(t.toLowerCase()));
+    const persistentes = ch.currentHallazgos.filter((h) => prevSet.has(h.titulo.toLowerCase()));
+
+    let narrativa = "";
+    if (nuevos.length > 0) {
+      narrativa = `Agente en ${ch.nombre}: detecté ${nuevos.length} riesgo(s) nuevo(s) — prioridad inmediata: ${nuevos[0].titulo}.`;
+    } else if (resueltos.length > 0) {
+      narrativa = `Agente en ${ch.nombre}: ¡bien! Ya se resolvió '${resueltos[0]}'. Sigo vigilando el área.`;
+    } else if (persistentes.length > 0) {
+      narrativa = `Agente en ${ch.nombre}: el riesgo '${persistentes[0].titulo}' continúa activo; alerta vigente en supervisor.`;
+    } else {
+      narrativa = `Agente en ${ch.nombre}: área despejada en esta toma. Sigo vigilando el espacio.`;
+    }
+
+    ch.prevHallazgoTitles = currentTitles;
+    ch.agentNarrative = narrativa;
+    ch.lastTrace = `Traza ${hora}: Visión box_2d → MTPE → RAG Ley 29783 → SUNAFIL 2026`;
+    this._appendLog(ch.nombre, "AGENTE", narrativa);
 
     const leves = ch.currentHallazgos.filter((h) => h.gravedad_sunafil === "LEVE");
     leves.forEach((h) => this._appendLog(ch.nombre, "LEVE", `${h.titulo}: ${h.accion_correctiva}`));

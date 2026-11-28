@@ -1,12 +1,11 @@
 /**
- * Controlador de la 3.ª pestaña inclusiva (Corte 3B):
- * - Sub-modo A: Nota de voz guiada (MediaRecorder máx 35s o subida de audio + foto opcional)
+ * Controlador de la 3.ª pestaña sin cámara (inclusión total y riesgos no visuales):
+ * - Sub-modo A: Solo Voz Guiada (MediaRecorder máx 35s o subida de audio)
  * - Sub-modo B: Entrevista rápida MTPE (5 preguntas con botones grandes de 1 toque)
  */
 
 import {
   analizarVoz,
-  comprimirImagen,
   evaluarEntrevista,
   obtenerPreguntasEntrevista,
 } from "/static/js/api_client.js";
@@ -34,7 +33,6 @@ export class InclusivoController {
     this.audioBlob = null;
     this.audioFilename = "nota-voz.webm";
     this.audioUrl = null;
-    this.fotoOpcional = null;
 
     this.preguntasEntrevista = [];
     this.respuestasMap = new Map();
@@ -51,7 +49,6 @@ export class InclusivoController {
     this.els.btnRecord.addEventListener("click", () => this.startRecording());
     this.els.btnStop.addEventListener("click", () => this.stopRecording());
     this.els.fileInput.addEventListener("change", (e) => this._handleAudioFile(e));
-    this.els.fotoInput.addEventListener("change", (e) => this._handleOptionalPhoto(e));
     this.els.btnAnalizarAudio.addEventListener("click", () => this.submitAudio());
 
     this.els.entrevistaList.addEventListener("click", (e) => {
@@ -234,24 +231,6 @@ export class InclusivoController {
     this._setAudioBlob(file, file.name || "audio.mp3");
   }
 
-  async _handleOptionalPhoto(event) {
-    const file = event.target.files?.[0];
-    if (!file) {
-      return;
-    }
-    try {
-      if (this.fotoOpcional?.previewUrl) {
-        URL.revokeObjectURL(this.fotoOpcional.previewUrl);
-      }
-      const comp = await comprimirImagen(file, 1280, 0.82);
-      this.fotoOpcional = comp;
-      const kb = Math.round(comp.sizeBytes / 1024);
-      this.els.fotoMeta.textContent = `Foto de apoyo lista (${kb} KB).`;
-    } catch (err) {
-      this.onError(err.message || "No se pudo procesar la foto de apoyo.");
-    }
-  }
-
   async submitAudio() {
     if (!this.audioBlob || this.isBusy) {
       return;
@@ -265,14 +244,15 @@ export class InclusivoController {
       const reporte = await analizarVoz({
         audioBlob: this.audioBlob,
         audioFilename: this.audioFilename,
-        imagenBlob: this.fotoOpcional?.blob || null,
-        imagenFilename: this.fotoOpcional?.filename || null,
+        imagenBlob: null,
+        imagenFilename: null,
         rubro_ui: perfil.rubro_ui,
         region: perfil.region,
         tipo_empresa: perfil.tipo_empresa,
         tramo_trabajadores: perfil.tramo_trabajadores,
+        rol_usuario: perfil.rol_usuario || "dueno_mype",
       });
-      await this.onReporteListo(reporte, this.fotoOpcional?.previewUrl || null);
+      await this.onReporteListo(reporte, null);
     } catch (err) {
       this.onError(
         err.message || "No se pudo analizar el audio.",

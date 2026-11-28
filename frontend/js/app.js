@@ -2,7 +2,7 @@
  * Orquestador principal de la interfaz móvil HCI de PrevénMYPE (MVP v1.0 — Cortes 1–3B).
  */
 
-import { analizarVisual, comprimirImagen, obtenerCatalogos } from "/static/js/api_client.js";
+import { analizarEvidencia, comprimirImagen, obtenerCatalogos } from "/static/js/api_client.js";
 import { CanvasOverlay } from "/static/js/canvas_overlay.js";
 import {
   descargarPreIpercCSV,
@@ -11,6 +11,7 @@ import {
   renderPreIPERC,
   renderResumenImpacto,
 } from "/static/js/reporte_ui.js";
+import { AgenteChatController } from "/static/js/agente_chat.js";
 import { InclusivoController } from "/static/js/inclusivo_ui.js";
 import { VigiaController } from "/static/js/vigia_camera.js";
 
@@ -26,11 +27,20 @@ const ICONOS_RUBRO = {
 const state = {
   currentStep: 1,
   activeModeTab: "vigia",
+  rol_usuario: "dueno_mype",
   rubro_ui: "taller_mecanico",
   region: "LIMA",
   tipo_empresa: "micro_remype",
   tramo_trabajadores: "1-10",
   fotoComprimida: null,
+  evidenciaVideo: null,
+  evidenciaAudio: null,
+  evAudioRecorder: null,
+  evAudioStream: null,
+  evAudioChunks: [],
+  evAudioTimer: null,
+  evAudioSeconds: 0,
+  reporteEsVideo: false,
   vigiaSnapshotUrl: null,
   inclusivoSnapshotUrl: null,
   catalogosRubros: [],
@@ -44,12 +54,16 @@ const state = {
 let overlay = null;
 let vigia = null;
 let inclusivo = null;
+let agenteChat = null;
 let loadingTimer = null;
 let lastRetryAction = null;
 
 const els = {
   stepperItems: document.querySelectorAll(".step-item"),
   stepPanels: document.querySelectorAll(".step-panel"),
+  rolUsuarioGroup: document.getElementById("rol-usuario-group"),
+  step2RolBadge: document.getElementById("step2-rol-badge"),
+  step3RolBadge: document.getElementById("step3-rol-badge"),
   rubrosGrid: document.getElementById("rubros-grid"),
   regionSelect: document.getElementById("region-select"),
   tipoEmpresaGroup: document.getElementById("tipo-empresa-group"),
@@ -62,6 +76,14 @@ const els = {
   fotoMeta: document.getElementById("foto-meta"),
   previewWrapper: document.getElementById("preview-wrapper"),
   fotoPreview: document.getElementById("foto-preview"),
+  evidenciaVideoPreview: document.getElementById("evidencia-video-preview"),
+  btnEvAudioRecord: document.getElementById("btn-ev-audio-record"),
+  btnEvAudioStop: document.getElementById("btn-ev-audio-stop"),
+  evAudioTimer: document.getElementById("ev-audio-timer"),
+  evAudioInput: document.getElementById("ev-audio-input"),
+  evAudioMeta: document.getElementById("ev-audio-meta"),
+  evAudioPlayer: document.getElementById("ev-audio-player"),
+  btnEvAudioClear: document.getElementById("btn-ev-audio-clear"),
   loadingPanel: document.getElementById("loading-panel"),
   progressSteps: document.querySelectorAll("#progress-steps li"),
   errorBanner: document.getElementById("error-banner"),
@@ -82,6 +104,8 @@ const els = {
   resumenEspacioText: document.getElementById("resumen-espacio-text"),
   btnToggleBoxes: document.getElementById("btn-toggle-boxes"),
   overlayCanvas: document.getElementById("overlay-canvas"),
+  reporteVideoPlayer: document.getElementById("reporte-video-player"),
+  visorHelpText: document.getElementById("visor-help-text"),
   resumenImpacto: document.getElementById("resumen-impacto"),
   hallazgosSection: document.getElementById("hallazgos-section"),
   hallazgosCountBadge: document.getElementById("hallazgos-count-badge"),
@@ -128,6 +152,10 @@ function irAPaso(paso) {
   });
   actualizarStickyFooter();
   actualizarDockSegundoPlano();
+  agenteChat?.setAvailable(paso === 2 || paso === 3);
+  if (paso === 2) {
+    agenteChat?.ensureBriefing();
+  }
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -168,8 +196,13 @@ function actualizarStickyFooter() {
       els.stickyPrimary.textContent = inclusivo?.getPrimaryButtonLabel() || "Analizar ahora";
       els.stickyPrimary.disabled = !inclusivo?.canSubmitActive();
     } else {
-      els.stickyPrimary.textContent = state.isLoading ? "Analizando foto..." : "Analizar foto ahora";
-      els.stickyPrimary.disabled = state.isLoading || !state.fotoComprimida;
+      const tieneEvidencia = Boolean(state.fotoComprimida || state.evidenciaVideo);
+      els.stickyPrimary.textContent = state.isLoading
+        ? "Analizando evidencia..."
+        : state.evidenciaVideo
+        ? "Analizar video ahora"
+        : "Analizar evidencia ahora";
+      els.stickyPrimary.disabled = state.isLoading || !tieneEvidencia;
     }
   } else {
     els.stickyBack.classList.remove("is-hidden");
@@ -280,14 +313,18 @@ function refrescarHallazgosYTabla() {
     els.hallazgosCountBadge,
     state.reporte.hallazgos,
     state.dismissedIds,
-    state.selectedId
+    state.selectedId,
+    state.reporteEsVideo
   );
   renderPreIPERC(els.ipercTbody, state.reporte.pre_iperc, state.dismissedIds);
-  overlay?.setDismissed(state.dismissedIds);
+  if (!state.reporteEsVideo) {
+    overlay?.setDismissed(state.dismissedIds);
+  }
 }
 
-async function mostrarResultados(reporte) {
+async function mostrarResultados(reporte, esVideo = false) {
   state.reporte = reporte;
+  state.reporteEsVideo = Boolean(esVideo);
   state.dismissedIds = new Set();
   state.selectedId = null;
   state.boxesVisible = true;
@@ -299,22 +336,43 @@ async function mostrarResultados(reporte) {
   els.printDisclaimer.textContent = reporte.aviso_limites;
 
   const esInsuficiente = reporte.calidad_imagen === "INSUFICIENTE";
+  const videoUrl = esVideo ? state.evidenciaVideo?.previewUrl : null;
   const imagenUrl =
-    state.activeModeTab === "vigia"
+    esVideo
+      ? null
+      : state.activeModeTab === "vigia"
       ? state.vigiaSnapshotUrl
       : state.activeModeTab === "inclusivo"
       ? state.inclusivoSnapshotUrl
       : state.fotoComprimida?.previewUrl;
 
-  const mostrarVisor = !esInsuficiente && Boolean(imagenUrl);
+  const mostrarVisor = !esInsuficiente && Boolean(videoUrl || imagenUrl);
   els.insuficientePanel.classList.toggle("is-hidden", !esInsuficiente);
   els.visorCard.classList.toggle("is-hidden", !mostrarVisor);
   els.hallazgosSection.classList.toggle("is-hidden", esInsuficiente);
 
   if (esInsuficiente) {
     els.insuficienteMensaje.textContent = reporte.mensaje_calidad;
-  } else if (mostrarVisor) {
+  } else if (mostrarVisor && videoUrl) {
     els.resumenEspacioText.textContent = reporte.resumen_espacio;
+    els.overlayCanvas.classList.add("is-hidden");
+    els.btnToggleBoxes.classList.add("is-hidden");
+    els.reporteVideoPlayer.src = videoUrl;
+    els.reporteVideoPlayer.classList.remove("is-hidden");
+    if (els.visorHelpText) {
+      els.visorHelpText.textContent =
+        "Usa el botón 'Ir al 00:XX' en cada riesgo para saltar directo al momento exacto del video.";
+    }
+  } else if (mostrarVisor && imagenUrl) {
+    els.resumenEspacioText.textContent = reporte.resumen_espacio;
+    els.reporteVideoPlayer.pause();
+    els.reporteVideoPlayer.classList.add("is-hidden");
+    els.overlayCanvas.classList.remove("is-hidden");
+    els.btnToggleBoxes.classList.remove("is-hidden");
+    if (els.visorHelpText) {
+      els.visorHelpText.textContent =
+        "Toca un recuadro sobre la foto para ir directo al riesgo, o toca un riesgo de la lista para ubicarlo aquí.";
+    }
     await overlay.load(imagenUrl, reporte.hallazgos);
   }
 
@@ -322,9 +380,108 @@ async function mostrarResultados(reporte) {
   renderObligaciones(els.obligacionesSection, reporte.obligaciones_mype);
   refrescarHallazgosYTabla();
   irAPaso(3);
-  if (mostrarVisor) {
+  if (mostrarVisor && imagenUrl) {
     overlay?.draw();
   }
+}
+
+function actualizarBadgeRol() {
+  const esSup = state.rol_usuario === "supervisor_sst";
+  els.step2RolBadge?.classList.toggle("is-hidden", !esSup);
+  els.step3RolBadge?.classList.toggle("is-hidden", !esSup);
+}
+
+function setEvidenciaAudio(blob, filename) {
+  if (state.evidenciaAudio?.url) {
+    URL.revokeObjectURL(state.evidenciaAudio.url);
+  }
+  const url = URL.createObjectURL(blob);
+  state.evidenciaAudio = { blob, filename, url };
+  els.evAudioPlayer.src = url;
+  els.evAudioPlayer.classList.remove("is-hidden");
+  els.btnEvAudioClear.classList.remove("is-hidden");
+  const kb = Math.max(1, Math.round(blob.size / 1024));
+  els.evAudioMeta.textContent = `Audio descriptivo listo (${kb} KB) · se enviará junto a tu foto o video.`;
+}
+
+function limpiarEvidenciaAudio() {
+  if (state.evidenciaAudio?.url) {
+    URL.revokeObjectURL(state.evidenciaAudio.url);
+  }
+  state.evidenciaAudio = null;
+  els.evAudioPlayer.pause();
+  els.evAudioPlayer.removeAttribute("src");
+  els.evAudioPlayer.classList.add("is-hidden");
+  els.btnEvAudioClear.classList.add("is-hidden");
+  els.evAudioInput.value = "";
+  els.evAudioTimer.textContent = "00:00 / 00:35";
+  els.evAudioMeta.textContent = "Opcional: puedes analizar tu foto o video sin audio.";
+}
+
+async function iniciarGrabacionAudioEvidencia() {
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    mostrarError("Tu navegador no permite grabar audio aquí. Puedes subir un archivo de audio.");
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    state.evAudioStream = stream;
+    state.evAudioChunks = [];
+    const mime = MediaRecorder.isTypeSupported("audio/webm")
+      ? "audio/webm"
+      : MediaRecorder.isTypeSupported("audio/ogg")
+      ? "audio/ogg"
+      : "";
+    const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    state.evAudioRecorder = rec;
+
+    rec.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) {
+        state.evAudioChunks.push(e.data);
+      }
+    };
+    rec.onstop = () => {
+      const realMime = rec.mimeType || "audio/webm";
+      const blob = new Blob(state.evAudioChunks, { type: realMime });
+      setEvidenciaAudio(blob, realMime.includes("ogg") ? "explicacion.ogg" : "explicacion.webm");
+      if (state.evAudioStream) {
+        state.evAudioStream.getTracks().forEach((t) => t.stop());
+        state.evAudioStream = null;
+      }
+    };
+
+    rec.start();
+    state.evAudioSeconds = 0;
+    els.evAudioTimer.textContent = "00:00 / 00:35";
+    els.btnEvAudioRecord.classList.add("is-hidden");
+    els.btnEvAudioStop.classList.remove("is-hidden");
+
+    state.evAudioTimer = window.setInterval(() => {
+      state.evAudioSeconds += 1;
+      const s = String(state.evAudioSeconds).padStart(2, "0");
+      els.evAudioTimer.textContent = `00:${s} / 00:35`;
+      if (state.evAudioSeconds >= 35) {
+        detenerGrabacionAudioEvidencia();
+      }
+    }, 1000);
+  } catch {
+    mostrarError("No pudimos acceder al micrófono. Puedes subir un archivo de audio o continuar sin audio.");
+  }
+}
+
+function detenerGrabacionAudioEvidencia() {
+  if (state.evAudioTimer !== null) {
+    window.clearInterval(state.evAudioTimer);
+    state.evAudioTimer = null;
+  }
+  if (state.evAudioRecorder && state.evAudioRecorder.state !== "inactive") {
+    state.evAudioRecorder.stop();
+  } else if (state.evAudioStream) {
+    state.evAudioStream.getTracks().forEach((t) => t.stop());
+    state.evAudioStream = null;
+  }
+  els.btnEvAudioRecord.classList.remove("is-hidden");
+  els.btnEvAudioStop.classList.add("is-hidden");
 }
 
 async function manejarSeleccionFoto(event) {
@@ -333,46 +490,96 @@ async function manejarSeleccionFoto(event) {
   if (!file) {
     return;
   }
+
+  const esVideo =
+    file.type.startsWith("video/") || /\.(mp4|webm|mov)$/i.test(file.name || "");
+
+  if (esVideo) {
+    const maxVideoBytes = 20 * 1024 * 1024;
+    if (file.size > maxVideoBytes) {
+      mostrarError("El video supera el límite de 20 MB. Graba un recorrido más corto (15–30 s).");
+      return;
+    }
+    if (state.fotoComprimida?.previewUrl) {
+      URL.revokeObjectURL(state.fotoComprimida.previewUrl);
+      state.fotoComprimida = null;
+    }
+    if (state.evidenciaVideo?.previewUrl) {
+      URL.revokeObjectURL(state.evidenciaVideo.previewUrl);
+    }
+    const previewUrl = URL.createObjectURL(file);
+    state.evidenciaVideo = {
+      blob: file,
+      filename: file.name || "recorrido.mp4",
+      sizeBytes: file.size,
+      previewUrl,
+    };
+    els.fotoPreview.classList.add("is-hidden");
+    els.evidenciaVideoPreview.src = previewUrl;
+    els.evidenciaVideoPreview.classList.remove("is-hidden");
+    els.previewWrapper.classList.remove("is-hidden");
+
+    const mb = (file.size / (1024 * 1024)).toFixed(1);
+    els.fotoMeta.textContent = `Video listo (${mb} MB) · cargando duración...`;
+    els.evidenciaVideoPreview.onloadedmetadata = () => {
+      const dur = Math.round(els.evidenciaVideoPreview.duration || 0);
+      els.fotoMeta.textContent = `Video listo (${mb} MB · ${dur} s) · se procesa solo en RAM.`;
+    };
+    actualizarStickyFooter();
+    return;
+  }
+
   try {
+    if (state.evidenciaVideo?.previewUrl) {
+      URL.revokeObjectURL(state.evidenciaVideo.previewUrl);
+      state.evidenciaVideo = null;
+    }
     if (state.fotoComprimida?.previewUrl) {
       URL.revokeObjectURL(state.fotoComprimida.previewUrl);
     }
     const comprimida = await comprimirImagen(file, 1280, 0.82);
     state.fotoComprimida = comprimida;
+    els.evidenciaVideoPreview.pause();
+    els.evidenciaVideoPreview.classList.add("is-hidden");
     els.fotoPreview.src = comprimida.previewUrl;
+    els.fotoPreview.classList.remove("is-hidden");
     els.previewWrapper.classList.remove("is-hidden");
     const kb = Math.round(comprimida.sizeBytes / 1024);
     els.fotoMeta.textContent = `Foto lista: ${comprimida.width}x${comprimida.height} px (${kb} KB)`;
     actualizarStickyFooter();
   } catch (err) {
-    mostrarError(err.message || "No se pudo procesar la foto seleccionada.");
+    mostrarError(err.message || "No se pudo procesar el archivo seleccionado.");
   }
 }
 
 async function ejecutarAnalisis() {
   limpiarError();
-  if (!state.fotoComprimida) {
-    mostrarError("Primero toma o selecciona una foto del local.");
+  const esVideo = Boolean(state.evidenciaVideo);
+  const evidencia = esVideo ? state.evidenciaVideo : state.fotoComprimida;
+  if (!evidencia) {
+    mostrarError("Primero toma o selecciona una foto o video del local.");
     return;
   }
   iniciarAnimacionCarga();
   try {
     state.vigiaSnapshotUrl = null;
-    const reporte = await analizarVisual({
-      imagenBlob: state.fotoComprimida.blob,
-      filename: state.fotoComprimida.filename,
+    const reporte = await analizarEvidencia({
+      evidenciaBlob: evidencia.blob,
+      evidenciaFilename: evidencia.filename,
+      audioBlob: state.evidenciaAudio?.blob || null,
+      audioFilename: state.evidenciaAudio?.filename || null,
       rubro_ui: state.rubro_ui,
       region: state.region,
       tipo_empresa: state.tipo_empresa,
       tramo_trabajadores: state.tramo_trabajadores,
-      origen: "foto",
+      rol_usuario: state.rol_usuario,
     });
     detenerAnimacionCarga();
-    await mostrarResultados(reporte);
+    await mostrarResultados(reporte, esVideo);
   } catch (err) {
     detenerAnimacionCarga();
     mostrarError(
-      err.message || "Ocurrió un problema al analizar la foto.",
+      err.message || "Ocurrió un problema al analizar la evidencia.",
       err.retryable ? ejecutarAnalisis : null
     );
   }
@@ -398,6 +605,14 @@ function enlazarEventos() {
         irAPaso(target);
       }
     });
+  });
+
+  els.rolUsuarioGroup?.addEventListener("change", (e) => {
+    if (e.target.name === "rol_usuario") {
+      state.rol_usuario = e.target.value;
+      marcarRadioVisual(els.rolUsuarioGroup, ".option-card");
+      actualizarBadgeRol();
+    }
   });
 
   els.rubrosGrid.addEventListener("change", (e) => {
@@ -436,6 +651,15 @@ function enlazarEventos() {
   });
 
   els.fotoInput.addEventListener("change", manejarSeleccionFoto);
+  els.btnEvAudioRecord?.addEventListener("click", iniciarGrabacionAudioEvidencia);
+  els.btnEvAudioStop?.addEventListener("click", detenerGrabacionAudioEvidencia);
+  els.evAudioInput?.addEventListener("change", (e) => {
+    const f = e.target.files?.[0];
+    if (f) {
+      setEvidenciaAudio(f, f.name || "audio.mp3");
+    }
+  });
+  els.btnEvAudioClear?.addEventListener("click", limpiarEvidenciaAudio);
 
   els.stickyBack.addEventListener("click", () => {
     if (state.currentStep > 1 && !state.isLoading) {
@@ -469,6 +693,15 @@ function enlazarEventos() {
   });
 
   els.hallazgosLista.addEventListener("click", (e) => {
+    const seekBtn = e.target.closest("[data-seek-sec]");
+    if (seekBtn && els.reporteVideoPlayer) {
+      const sec = Number(seekBtn.dataset.seekSec || 0);
+      els.reporteVideoPlayer.currentTime = Math.max(0, sec);
+      els.reporteVideoPlayer.play().catch(() => {});
+      els.visorCard.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+
     const focusBtn = e.target.closest("[data-focus-id]");
     if (focusBtn) {
       const id = focusBtn.dataset.focusId;
@@ -517,6 +750,8 @@ async function init() {
     {
       statusBar: document.getElementById("vigia-status-bar"),
       statusText: document.getElementById("vigia-status-text"),
+      agentNarrative: document.getElementById("vigia-agent-narrative"),
+      agentTrace: document.getElementById("vigia-agent-trace"),
       activeCount: document.getElementById("vigia-active-count"),
       physicalCount: document.getElementById("vigia-physical-count"),
       channelChips: document.getElementById("vigia-channel-chips"),
@@ -559,6 +794,7 @@ async function init() {
       region: state.region,
       tipo_empresa: state.tipo_empresa,
       tramo_trabajadores: state.tramo_trabajadores,
+      rol_usuario: state.rol_usuario,
     }),
     async (reporte, snapshotUrl) => {
       state.vigiaSnapshotUrl = snapshotUrl;
@@ -594,8 +830,6 @@ async function init() {
       fileInput: document.getElementById("voz-file-input"),
       fileMeta: document.getElementById("voz-file-meta"),
       audioPlayer: document.getElementById("voz-audio-player"),
-      fotoInput: document.getElementById("voz-foto-input"),
-      fotoMeta: document.getElementById("voz-foto-meta"),
       btnAnalizarAudio: document.getElementById("btn-voz-analizar"),
       entrevistaList: document.getElementById("entrevista-preguntas-list"),
       btnEvaluarEntrevista: document.getElementById("btn-entrevista-evaluar"),
@@ -606,6 +840,7 @@ async function init() {
       region: state.region,
       tipo_empresa: state.tipo_empresa,
       tramo_trabajadores: state.tramo_trabajadores,
+      rol_usuario: state.rol_usuario,
     }),
     () => {
       const found = state.catalogosRubros.find((r) => r.codigo === state.rubro_ui);
@@ -619,8 +854,49 @@ async function init() {
     actualizarStickyFooter
   );
 
+  agenteChat = new AgenteChatController(
+    {
+      fab: document.getElementById("btn-agente-fab"),
+      backdrop: document.getElementById("agente-drawer-backdrop"),
+      drawer: document.getElementById("agente-drawer"),
+      btnClose: document.getElementById("btn-agente-close"),
+      contextBadge: document.getElementById("agente-context-badge"),
+      messagesList: document.getElementById("agente-messages-list"),
+      typingStatus: document.getElementById("agente-typing-status"),
+      quickChips: document.getElementById("agente-quick-chips"),
+      form: document.getElementById("agente-form"),
+      input: document.getElementById("agente-input"),
+      btnVoice: document.getElementById("btn-agente-voice"),
+      btnSend: document.getElementById("btn-agente-send"),
+    },
+    () => ({
+      rubro_ui: state.rubro_ui,
+      region: state.region,
+      tipo_empresa: state.tipo_empresa,
+      tramo_trabajadores: state.tramo_trabajadores,
+      rol_usuario: state.rol_usuario,
+    }),
+    () => {
+      const found = state.catalogosRubros.find((r) => r.codigo === state.rubro_ui);
+      return found?.etiqueta || state.rubro_ui;
+    },
+    () => {
+      const vigiaItems = vigia?.getActiveHallazgoSummaries() || [];
+      if (vigiaItems.length > 0) {
+        return vigiaItems;
+      }
+      if (state.reporte?.hallazgos?.length) {
+        return state.reporte.hallazgos.map(
+          (h) => `${h.gravedad_sunafil}: ${h.titulo} — ${h.accion_correctiva}`
+        );
+      }
+      return [];
+    }
+  );
+
   enlazarEventos();
   actualizarStickyFooter();
+  agenteChat.setAvailable(false);
   await cargarCatalogosIniciales();
   inclusivo.syncPerfil();
 }

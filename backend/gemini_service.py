@@ -17,12 +17,14 @@ from backend.config import (
     GEMINI_FALLBACK_MODELS,
     GEMINI_MODEL,
     GEMINI_TIMEOUT_SECONDS,
+    GEMINI_VIGIA_MODEL,
     get_gemini_api_keys,
     is_gemini_configured,
 )
 from backend.prompts import (
     construir_prompt_audio,
     construir_prompt_entrevista,
+    construir_prompt_evidencia,
     construir_prompt_sistema,
     construir_prompt_usuario,
 )
@@ -35,6 +37,19 @@ from backend.schemas import (
 
 logger = logging.getLogger(__name__)
 _agotados_hoy: set[tuple[str, str]] = set()
+_CLIENT_POOL: dict[str, genai.Client] = {}
+
+
+def _get_client(api_key: str) -> genai.Client:
+    """Reutiliza una instancia persistente de genai.Client por api_key en RAM."""
+    client = _CLIENT_POOL.get(api_key)
+    if client is None:
+        client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_SECONDS * 1000),
+        )
+        _CLIENT_POOL[api_key] = client
+    return client
 
 
 class GeminiServiceError(Exception):
@@ -122,8 +137,14 @@ def _invocar_gemini_estructurado(
             "GEMINI_API_KEY no está configurada en .env o tiene el valor de ejemplo."
         )
 
-    modelo_principal = (model_name or GEMINI_MODEL).strip()
+    modelo_principal = (
+        (model_name or GEMINI_VIGIA_MODEL).strip()
+        if origen == "vigia"
+        else (model_name or GEMINI_MODEL).strip()
+    )
     modelos_candidatos: list[str] = [modelo_principal]
+    if origen == "vigia" and GEMINI_MODEL and GEMINI_MODEL not in modelos_candidatos:
+        modelos_candidatos.append(GEMINI_MODEL)
     for fb in GEMINI_FALLBACK_MODELS:
         if fb and fb not in modelos_candidatos:
             modelos_candidatos.append(fb)
@@ -134,6 +155,8 @@ def _invocar_gemini_estructurado(
         "response_json_schema": RespuestaVisualGemini.model_json_schema(),
         "temperature": 0.2,
     }
+    if origen == "vigia":
+        base_config_kwargs["max_output_tokens"] = 900
     config_sin_thinking = types.GenerateContentConfig(**base_config_kwargs)
     config_preferida = config_sin_thinking
     if origen == "vigia":
@@ -153,10 +176,7 @@ def _invocar_gemini_estructurado(
     pares_probados = 0
 
     for api_key in api_keys:
-        client = genai.Client(
-            api_key=api_key,
-            http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_SECONDS * 1000),
-        )
+        client = _get_client(api_key)
         for candidato in modelos_candidatos:
             par = (api_key, candidato)
             if par in _agotados_hoy:
@@ -327,4 +347,46 @@ def evaluar_entrevista_sst(
         h.tipo_evidencia = "CONTEXTO_VOZ_O_TEXTO"
         h.nivel_certeza = "DECLARADO_POR_USUARIO"
         h.box_2d = None
+    return parsed, modelo_usado
+
+
+def analizar_evidencia_sst(
+    media_bytes: bytes,
+    media_mime: str,
+    es_video: bool,
+    perfil: PerfilMYPE,
+    contexto_mtpe: ResumenMTPE,
+    audio_bytes: bytes | None = None,
+    audio_mime: str | None = None,
+    model_name: str | None = None,
+) -> tuple[RespuestaVisualGemini, str]:
+    """Analiza nativamente una foto o video (+ audio descriptivo opcional) en memoria RAM."""
+    if not media_bytes:
+        raise GeminiInvalidImageError("El archivo de evidencia está vacío.")
+    if not es_video:
+        _validar_imagen_en_ram(media_bytes)
+
+    tiene_audio = bool(audio_bytes and audio_mime)
+    system_prompt, user_prompt = construir_prompt_evidencia(
+        perfil=perfil,
+        contexto_mtpe=contexto_mtpe,
+        es_video=es_video,
+        tiene_audio=tiene_audio,
+    )
+    contents: list[object] = [types.Part.from_bytes(data=media_bytes, mime_type=media_mime)]
+    if tiene_audio and audio_bytes is not None and audio_mime is not None:
+        contents.append(types.Part.from_bytes(data=audio_bytes, mime_type=audio_mime))
+    contents.append(user_prompt)
+
+    parsed, modelo_usado = _invocar_gemini_estructurado(
+        contents,
+        system_prompt,
+        origen="video" if es_video else "foto",
+        model_name=model_name,
+    )
+    for h in parsed.hallazgos:
+        if h.tipo_evidencia == "CONTEXTO_VOZ_O_TEXTO":
+            h.nivel_certeza = "DECLARADO_POR_USUARIO"
+            h.box_2d = None
+            h.timestamp_segundos = None
     return parsed, modelo_usado

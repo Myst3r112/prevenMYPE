@@ -160,14 +160,21 @@ def _rankear_por_vector(
 def buscar_normativa_lote(
     queries: list[tuple[str, str | None]],
     top_k: int = 2,
+    modo_rapido: bool = False,
 ) -> list[list[CitaLegal]]:
-    """Enriquece múltiples hallazgos en una sola llamada en lote de embeddings."""
+    """Enriquece múltiples hallazgos en lote (o < 1 ms en RAM cuando modo_rapido=True)."""
     if not queries:
         return []
     if _docs is None:
         inicializar_rag()
 
     consultas_completas = [f"{cat or ''} {q}".strip() for q, cat in queries]
+
+    if modo_rapido:
+        return [
+            _buscar_fallback(consultas_completas[idx], top_k=top_k, categoria_sst=queries[idx][1])
+            for idx in range(len(queries))
+        ]
 
     if _index_matrix is not None and _index_ids and is_gemini_configured():
         try:

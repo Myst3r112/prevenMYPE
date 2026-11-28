@@ -119,10 +119,11 @@ def calcular_exposicion_sunafil(
     alerta_texto = tabla.get("alerta_mortalidad") if aplica_alerta else None
     if tipo_empresa == "micro_remype" and tramo_trabajadores in {"11-19", "20-50", "51+"}:
         nota_tope = (
-            " Nota: una microempresa REMYPE suele tener hasta 10 trabajadores; "
-            "si supera ese límite podría recategorizarse."
+            "Nota: Desde la Ley N.° 30056 la microempresa se define por ventas anuales (hasta 150 UIT) "
+            "sin límite de trabajadores; en SUNAFIL aplica la columna tope '10 y más' y, si tiene 20 o más "
+            "trabajadores, corresponde Comité SST y RISST."
         )
-        alerta_texto = (alerta_texto or "") + nota_tope
+        alerta_texto = f"{alerta_texto} {nota_tope}".strip() if alerta_texto else nota_tope
         aplica_alerta = True
 
     return SimulacionSunafil(

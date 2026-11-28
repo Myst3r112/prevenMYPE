@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend import alerts_store, mtpe_service, rag_service, sunafil_service
+from backend import agent_service, alerts_store, mtpe_service, rag_service, sunafil_service
 from backend.config import (
     AVISO_LIMITES_ESTANDAR,
     BASE_DIR,
@@ -35,6 +35,7 @@ from backend.gemini_service import (
     GeminiTimeoutError,
     GeminiUnavailableError,
     analizar_audio_sst,
+    analizar_evidencia_sst,
     analizar_imagen_sst,
     evaluar_entrevista_sst,
 )
@@ -45,9 +46,12 @@ from backend.schemas import (
     PerfilMYPE,
     PreguntaEntrevistaMTPE,
     ReporteAuditoria,
+    RespuestaConsultaAgente,
     RespuestaVisualGemini,
     ResumenMTPE,
+    RolUsuario,
     RubroUI,
+    SolicitudConsultaAgente,
     SolicitudEntrevistaEvaluar,
     TipoEmpresa,
     TramoTrabajadores,
@@ -55,8 +59,10 @@ from backend.schemas import (
 
 logger = logging.getLogger(__name__)
 _MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB
+_MAX_VIDEO_BYTES = 20 * 1024 * 1024  # 20 MB
 _MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB
 _ALLOWED_MIME_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
+_ALLOWED_VIDEO_MIME_TYPES = {"video/mp4", "video/webm", "video/quicktime"}
 _AUDIO_MIME_ALIASES = {
     "audio/webm": "audio/webm",
     "video/webm": "audio/webm",
@@ -194,7 +200,12 @@ async def _construir_reporte_auditoria(
         for h in hallazgos_crudos
     ]
     citas_lote = (
-        await asyncio.to_thread(rag_service.buscar_normativa_lote, consultas_rag, 2)
+        await asyncio.to_thread(
+            rag_service.buscar_normativa_lote,
+            consultas_rag,
+            2,
+            origen == "vigia",
+        )
         if consultas_rag
         else []
     )
@@ -216,6 +227,9 @@ async def _construir_reporte_auditoria(
                 tipo_evidencia=h.tipo_evidencia,
                 nivel_certeza=h.nivel_certeza,
                 box_2d=None if respuesta_gemini.calidad_imagen == "INSUFICIENTE" else h.box_2d,
+                timestamp_segundos=(
+                    None if respuesta_gemini.calidad_imagen == "INSUFICIENTE" else h.timestamp_segundos
+                ),
                 citas_legales=citas,
             )
         )
@@ -282,6 +296,7 @@ async def analizar_visual(
     region: str = Form("LIMA"),
     tipo_empresa: TipoEmpresa = Form("micro_remype"),
     tramo_trabajadores: TramoTrabajadores = Form("1-10"),
+    rol_usuario: RolUsuario = Form("dueno_mype"),
     origen: Literal["foto", "vigia"] = Form("foto"),
     camara_id: str = Form("CAM 01"),
 ) -> ReporteAuditoria:
@@ -303,11 +318,15 @@ async def analizar_visual(
         )
 
     mime_normalizado = "image/jpeg" if content_type == "image/jpg" else content_type
+    rol_normalizado: RolUsuario = (
+        rol_usuario if rol_usuario in {"dueno_mype", "supervisor_sst"} else "dueno_mype"
+    )
     perfil = PerfilMYPE(
         rubro_ui=rubro_ui,
         region=region.strip() or "LIMA",
         tipo_empresa=tipo_empresa,
         tramo_trabajadores=tramo_trabajadores,
+        rol_usuario=rol_normalizado,
     )
 
     t_total_inicio = time.perf_counter()
@@ -340,6 +359,98 @@ async def analizar_visual(
     )
 
 
+@app.post("/api/analizar-evidencia", response_model=ReporteAuditoria)
+async def analizar_evidencia(
+    evidencia: UploadFile = File(..., description="Foto (<=10 MB) o video (<=20 MB) del local (solo RAM)."),
+    audio: UploadFile | None = File(None, description="Audio descriptivo opcional (solo RAM)."),
+    rubro_ui: RubroUI = Form(...),
+    region: str = Form("LIMA"),
+    tipo_empresa: TipoEmpresa = Form("micro_remype"),
+    tramo_trabajadores: TramoTrabajadores = Form("1-10"),
+    rol_usuario: RolUsuario = Form("dueno_mype"),
+) -> ReporteAuditoria:
+    """Carril 2 multimodal: Foto o Video nativo + Audio descriptivo opcional en RAM."""
+    ev_ct = (evidencia.content_type or "image/jpeg").lower().split(";")[0].strip()
+    es_imagen = ev_ct in _ALLOWED_MIME_TYPES
+    es_video = ev_ct in _ALLOWED_VIDEO_MIME_TYPES
+    if not es_imagen and not es_video:
+        raise HTTPException(
+            status_code=400,
+            detail="Formato no soportado. Sube una foto (JPG, PNG, WEBP) o un video (MP4, WebM, MOV).",
+        )
+
+    media_bytes = await evidencia.read()
+    if not media_bytes:
+        raise HTTPException(status_code=400, detail="El archivo de evidencia está vacío.")
+    max_bytes = _MAX_VIDEO_BYTES if es_video else _MAX_IMAGE_BYTES
+    if len(media_bytes) > max_bytes:
+        limite_mb = 20 if es_video else 10
+        raise HTTPException(
+            status_code=413,
+            detail=f"El archivo supera el límite de {limite_mb} MB para procesamiento en memoria.",
+        )
+
+    media_mime = "image/jpeg" if ev_ct == "image/jpg" else ev_ct
+
+    audio_bytes: bytes | None = None
+    audio_mime: str | None = None
+    if audio is not None and audio.filename:
+        aud_ct = (audio.content_type or "audio/webm").lower().split(";")[0].strip()
+        audio_mime_norm = _AUDIO_MIME_ALIASES.get(aud_ct)
+        if not audio_mime_norm:
+            raise HTTPException(
+                status_code=400,
+                detail="Formato de audio descriptivo no soportado. Usa WebM, OGG, MP4/M4A, MP3 o WAV.",
+            )
+        audio_bytes = await audio.read()
+        if len(audio_bytes) > _MAX_AUDIO_BYTES:
+            raise HTTPException(status_code=413, detail="El audio descriptivo supera 10 MB.")
+        if audio_bytes:
+            audio_mime = audio_mime_norm
+        else:
+            audio_bytes = None
+
+    rol_normalizado: RolUsuario = (
+        rol_usuario if rol_usuario in {"dueno_mype", "supervisor_sst"} else "dueno_mype"
+    )
+    perfil = PerfilMYPE(
+        rubro_ui=rubro_ui,
+        region=region.strip() or "LIMA",
+        tipo_empresa=tipo_empresa,
+        tramo_trabajadores=tramo_trabajadores,
+        rol_usuario=rol_normalizado,
+    )
+
+    t_total_inicio = time.perf_counter()
+    resumen_mtpe = mtpe_service.consultar_siniestralidad_mtpe(perfil.rubro_ui, perfil.region)
+
+    t_gemini_inicio = time.perf_counter()
+    try:
+        respuesta_gemini, modelo_usado = await asyncio.to_thread(
+            analizar_evidencia_sst,
+            media_bytes=media_bytes,
+            media_mime=media_mime,
+            es_video=es_video,
+            perfil=perfil,
+            contexto_mtpe=resumen_mtpe,
+            audio_bytes=audio_bytes,
+            audio_mime=audio_mime,
+        )
+    except GeminiServiceError as exc:
+        raise _lanzar_http_gemini(exc) from exc
+    t_gemini = time.perf_counter() - t_gemini_inicio
+
+    return await _construir_reporte_auditoria(
+        perfil=perfil,
+        respuesta_gemini=respuesta_gemini,
+        resumen_mtpe=resumen_mtpe,
+        modelo_usado=modelo_usado,
+        origen="video" if es_video else "foto",
+        t_gemini=t_gemini,
+        t_total_inicio=t_total_inicio,
+    )
+
+
 @app.post("/api/analizar-voz", response_model=ReporteAuditoria)
 async def analizar_voz(
     audio: UploadFile = File(..., description="Nota de voz del usuario (solo RAM)."),
@@ -348,6 +459,7 @@ async def analizar_voz(
     region: str = Form("LIMA"),
     tipo_empresa: TipoEmpresa = Form("micro_remype"),
     tramo_trabajadores: TramoTrabajadores = Form("1-10"),
+    rol_usuario: RolUsuario = Form("dueno_mype"),
 ) -> ReporteAuditoria:
     """Carril inclusivo de Audio Guiado (+ foto opcional) en memoria RAM."""
     audio_ct = (audio.content_type or "audio/webm").lower().split(";")[0].strip()
@@ -381,11 +493,15 @@ async def analizar_voz(
         else:
             image_bytes = None
 
+    rol_normalizado: RolUsuario = (
+        rol_usuario if rol_usuario in {"dueno_mype", "supervisor_sst"} else "dueno_mype"
+    )
     perfil = PerfilMYPE(
         rubro_ui=rubro_ui,
         region=region.strip() or "LIMA",
         tipo_empresa=tipo_empresa,
         tramo_trabajadores=tramo_trabajadores,
+        rol_usuario=rol_normalizado,
     )
     t_total_inicio = time.perf_counter()
     resumen_mtpe = mtpe_service.consultar_siniestralidad_mtpe(perfil.rubro_ui, perfil.region)
@@ -529,3 +645,17 @@ def limpiar_alertas() -> dict[str, object]:
     """Borra todas las alertas de la sesión en RAM."""
     eliminadas = alerts_store.limpiar_sesion()
     return {"status": "ok", "eliminadas": eliminadas}
+
+
+@app.post("/api/agente/consultar", response_model=RespuestaConsultaAgente)
+async def consultar_agente(
+    payload: SolicitudConsultaAgente,
+) -> RespuestaConsultaAgente:
+    """Agente Prevencionista SST autónomo con Function Calling (MTPE, RAG Ley 29783, SUNAFIL 2026)."""
+    try:
+        return await asyncio.to_thread(
+            agent_service.consultar_agente_prevencionista,
+            solicitud=payload,
+        )
+    except GeminiServiceError as exc:
+        raise _lanzar_http_gemini(exc) from exc

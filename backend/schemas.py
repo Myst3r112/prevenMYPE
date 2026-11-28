@@ -26,6 +26,7 @@ CostoTier = Literal[
 TipoEvidencia = Literal["VISUAL_DIRECTA", "CONTEXTO_VOZ_O_TEXTO"]
 NivelCerteza = Literal["CONFIRMADO_VISUAL", "DECLARADO_POR_USUARIO"]
 CalidadImagen = Literal["OK", "INSUFICIENTE"]
+RolUsuario = Literal["dueno_mype", "supervisor_sst"]
 
 
 class PerfilMYPE(BaseModel):
@@ -35,6 +36,7 @@ class PerfilMYPE(BaseModel):
     region: str = Field(min_length=1, max_length=80)
     tipo_empresa: TipoEmpresa
     tramo_trabajadores: TramoTrabajadores
+    rol_usuario: RolUsuario = "dueno_mype"
 
 
 class HallazgoGemini(BaseModel):
@@ -52,6 +54,23 @@ class HallazgoGemini(BaseModel):
         default=None,
         description="Coordenadas normalizadas [ymin, xmin, ymax, xmax] en escala 0-1000.",
     )
+    timestamp_segundos: int | None = Field(
+        default=None,
+        ge=0,
+        description="Segundo aproximado del video donde se observa el riesgo.",
+    )
+
+    @field_validator("timestamp_segundos", mode="before")
+    @classmethod
+    def validar_timestamp_segundos(cls, value: object) -> int | None:
+        """Normaliza segundos aproximados de video a entero >= 0."""
+        if value is None or value == "":
+            return None
+        try:
+            sec = int(round(float(value)))
+        except (TypeError, ValueError):
+            return None
+        return sec if sec >= 0 else None
 
     @field_validator("box_2d", mode="before")
     @classmethod
@@ -243,3 +262,28 @@ class SolicitudEntrevistaEvaluar(BaseModel):
 
     perfil: PerfilMYPE
     respuestas: list[RespuestaPreguntaEntrevista] = Field(min_length=1, max_length=15)
+
+
+class MensajeChatAgente(BaseModel):
+    """Turno individual de conversación con el Agente Prevencionista SST."""
+
+    rol: Literal["usuario", "agente"]
+    texto: str = Field(min_length=1, max_length=2500)
+
+
+class SolicitudConsultaAgente(BaseModel):
+    """Payload JSON para consultar al Agente Prevencionista con Function Calling."""
+
+    perfil: PerfilMYPE
+    pregunta: str = Field(min_length=2, max_length=1200)
+    historial: list[MensajeChatAgente] = Field(default_factory=list, max_length=20)
+    contexto_hallazgos: list[str] = Field(default_factory=list, max_length=20)
+
+
+class RespuestaConsultaAgente(BaseModel):
+    """Respuesta práctica del Agente Prevencionista con trazabilidad de herramientas."""
+
+    respuesta: str
+    herramientas_usadas: list[str] = Field(default_factory=list)
+    citas_legales: list[CitaLegal] = Field(default_factory=list)
+    modelo_usado: str

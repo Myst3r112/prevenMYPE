@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PrevénMYPE — Revisión Preventiva de Seguridad para tu Negocio</title>
+  <title>PrevénMYPE — Tu Agente Prevencionista SST para Negocios del Perú</title>
   <link rel="icon" type="image/svg+xml" href="/static/assets/logo.svg">
   <link rel="stylesheet" href="/static/css/styles.css">
 </head>
@@ -14,7 +14,7 @@
         <img src="/static/assets/logo.svg" alt="PrevénMYPE" class="brand-logo" width="44" height="44">
         <div>
           <h1>PrevénMYPE</h1>
-          <p class="brand-sub">Prevención práctica para negocios del Perú</p>
+          <p class="brand-sub">Tu Agente Prevencionista SST para negocios del Perú</p>
         </div>
       </div>
       <span class="badge-zero-pii">Sin RUC ni DNI · Solo RAM</span>
@@ -75,11 +75,31 @@
     <!-- PASO 1: TU NEGOCIO -->
     <section id="step-1" class="step-panel is-active no-print" aria-labelledby="titulo-paso-1">
       <div class="panel-header">
-        <h2 id="titulo-paso-1">Paso 1 · Cuéntanos sobre tu negocio</h2>
+        <h2 id="titulo-paso-1">Paso 1 · Presenta tu negocio a tu Agente Prevencionista</h2>
         <p class="panel-lead">
-          Adaptamos las alertas y obligaciones reales al tamaño de tu local.
+          Tu Agente Prevencionista SST adapta las alertas, la Ley 29783 y las obligaciones reales al tamaño de tu local.
         </p>
       </div>
+
+      <fieldset class="form-group">
+        <legend class="field-label">¿Cómo vas a usar PrevénMYPE hoy?</legend>
+        <div class="rol-grid" id="rol-usuario-group">
+          <label class="option-card is-selected">
+            <input type="radio" name="rol_usuario" value="dueno_mype" checked>
+            <span class="option-content">
+              <strong>Dueño o encargado del local</strong>
+              <small>Lenguaje cotidiano, pasos de S/ 0 y alertas claras para tu equipo.</small>
+            </span>
+          </label>
+          <label class="option-card">
+            <input type="radio" name="rol_usuario" value="supervisor_sst">
+            <span class="option-content">
+              <strong>Supervisor / prevencionista en visita</strong>
+              <small>Ahorra horas de inspección: recorre el local, valida alertas y exporta el Pre-IPERC listo.</small>
+            </span>
+          </label>
+        </div>
+      </fieldset>
 
       <fieldset class="form-group">
         <legend class="field-label">¿A qué se dedica tu negocio?</legend>
@@ -103,14 +123,14 @@
             <input type="radio" name="tipo_empresa" value="micro_remype" checked>
             <span class="option-content">
               <strong>Sí, microempresa</strong>
-              <small>Inscrita en REMYPE · 3 registros simplificados</small>
+              <small>Inscrita en REMYPE · Ventas hasta 150 UIT (S/ 825,000) · Sin tope de personal · 3 registros</small>
             </span>
           </label>
           <label class="option-card">
             <input type="radio" name="tipo_empresa" value="pequena_remype">
             <span class="option-content">
               <strong>Sí, pequeña empresa</strong>
-              <small>Inscrita en REMYPE · 5 registros simplificados</small>
+              <small>Inscrita en REMYPE · Ventas hasta 1,700 UIT (S/ 9.35 M) · 5 registros</small>
             </span>
           </label>
           <label class="option-card">
@@ -152,25 +172,28 @@
     <!-- PASO 2: REVISA TU LOCAL -->
     <section id="step-2" class="step-panel no-print" aria-labelledby="titulo-paso-2">
       <div class="panel-header">
-        <h2 id="titulo-paso-2">Paso 2 · Revisa tu local</h2>
-        <p class="panel-lead">Elige cómo revisar el espacio de trabajo.</p>
+        <div class="panel-header-row">
+          <h2 id="titulo-paso-2">Paso 2 · Revisa tu local</h2>
+          <span id="step2-rol-badge" class="rol-badge-context is-hidden">Modo visita · Supervisor SST</span>
+        </div>
+        <p class="panel-lead">Elige el carril que mejor se adapte a tu espacio de trabajo.</p>
       </div>
 
       <div class="mode-tabs" role="tablist" aria-label="Modos de revisión">
         <button type="button" class="mode-tab is-active" role="tab" aria-selected="true"
                 data-mode-tab="vigia">
-          <span>Modo Vigía (Cámara en vivo)</span>
+          <span>Modo Vigía (Cámaras en vivo)</span>
           <small class="tab-tag tab-tag-live">Activo</small>
         </button>
         <button type="button" class="mode-tab" role="tab" aria-selected="false"
                 data-mode-tab="foto">
-          <span>Subir o tomar foto</span>
-          <small class="tab-tag tab-tag-live">Disponible</small>
+          <span>Foto o Video + Audio</span>
+          <small class="tab-tag tab-tag-live">Multimodal</small>
         </button>
         <button type="button" class="mode-tab" role="tab" aria-selected="false"
                 data-mode-tab="inclusivo">
-          <span>Voz / Preguntas rápidas</span>
-          <small class="tab-tag tab-tag-live">Disponible</small>
+          <span>Sin cámara (Voz / Preguntas MTPE)</span>
+          <small class="tab-tag tab-tag-live">Inclusivo</small>
         </button>
       </div>
 
@@ -182,6 +205,13 @@
             <span class="live-dot" aria-hidden="true"></span>
             EN VIVO · VIGILANCIA CONTINUA (SOLO RAM)
           </span>
+        </div>
+
+        <div id="vigia-agent-bar" class="vigia-agent-bar" role="status" aria-live="polite">
+          <p id="vigia-agent-narrative" class="vigia-agent-narrative">
+            Agente en espera: enciende la cámara o carga un video para vigilar esta zona.
+          </p>
+          <p id="vigia-agent-trace" class="vigia-agent-trace is-hidden"></p>
         </div>
 
         <div class="card vigia-multicam-bar">
@@ -266,17 +296,17 @@
                   Intervalo:
                 </label>
                 <select id="vigia-interval-select" class="select-input select-compact">
-                  <option value="5">Cada 5 s</option>
-                  <option value="6" selected>Cada 6 s</option>
+                  <option value="3">Cada 3 s</option>
+                  <option value="4" selected>Cada 4 s</option>
+                  <option value="6">Cada 6 s</option>
                   <option value="10">Cada 10 s</option>
-                  <option value="15">Cada 15 s</option>
                 </select>
                 <button type="button" id="btn-vigia-mute" class="btn btn-outline btn-sm" aria-pressed="false">
                   Silenciar sonido 10 min
                 </button>
               </div>
               <p id="vigia-quota-hint" class="muted-text">
-                Vigilancia continua activada (cada 6 s). Inicia la cámara o carga un video de prueba.
+                Vigilancia continua activada (cada 4 s). Inicia la cámara o carga un video de prueba.
               </p>
             </div>
 
@@ -349,39 +379,67 @@
         </div>
       </div>
 
-      <!-- PESTAÑA 2: SUBIR O TOMAR FOTO -->
+      <!-- PESTAÑA 2: FOTO O VIDEO + AUDIO DESCRIPTIVO OPCIONAL -->
       <div id="panel-foto" class="mode-panel is-hidden">
         <div class="card guide-card">
-          <h3>Consejo rápido para una foto útil</h3>
+          <h3>Foto o video recorrido + explicación opcional</h3>
           <p class="guide-highlight">
-            Aléjate 2 metros, busca buena luz y no enfoques rostros.
+            Aléjate 2 metros, busca buena luz y enfoca el área de trabajo (sin rostros).
           </p>
           <p class="muted-text">
-            Enfoca tableros eléctricos, cables, pisos, extintores, escaleras, máquinas o salidas.
+            Sube una foto (JPG/PNG/WEBP) o un video corto de recorrido (MP4/WebM/MOV hasta 20 MB). Si hay ruidos, olores o fallas intermitentes, añade un audio breve abajo.
           </p>
         </div>
 
         <div class="upload-box" id="upload-box">
-          <input id="foto-input" type="file" accept="image/*" class="sr-only">
+          <input id="foto-input" type="file" accept="image/*,video/mp4,video/webm,video/quicktime" class="sr-only">
           <label for="foto-input" class="btn btn-secondary btn-upload">
-            Tomar o elegir foto del local
+            Tomar o elegir foto o video (.mp4/.webm/.mov)
           </label>
           <p id="foto-meta" class="muted-text">
-            La foto se comprime en tu equipo antes de enviarla (máx. 1280 px).
+            Las fotos se comprimen en tu equipo (máx. 1280 px); los videos se envían en RAM (máx. 20 MB).
           </p>
           <div id="preview-wrapper" class="preview-wrapper is-hidden">
             <img id="foto-preview" alt="Vista previa del área de trabajo seleccionada">
+            <video id="evidencia-video-preview" class="evidencia-video-preview is-hidden" controls muted playsinline></video>
           </div>
         </div>
 
+        <div class="card ev-audio-card">
+          <h3>Apoyo de voz descriptivo (opcional)</h3>
+          <p class="muted-text">
+            ¿Hay olor a gas, ruido fuerte, cables que botan chispa a veces o algo fuera de cámara? Cuéntaselo a tu Agente en máximo 35 s:
+          </p>
+          <div class="voz-controls">
+            <button type="button" id="btn-ev-audio-record" class="btn btn-outline btn-sm">
+              Grabar explicación (máx. 35 s)
+            </button>
+            <button type="button" id="btn-ev-audio-stop" class="btn btn-secondary btn-sm is-hidden">
+              Detener grabación
+            </button>
+            <span id="ev-audio-timer" class="count-pill">00:00 / 00:35</span>
+          </div>
+          <div class="voz-upload-alt">
+            <label for="ev-audio-input" class="btn btn-outline btn-sm">
+              Subir audio (.mp3/.wav/.ogg/.m4a)
+            </label>
+            <input id="ev-audio-input" type="file" accept="audio/*" class="sr-only">
+            <button type="button" id="btn-ev-audio-clear" class="btn btn-outline btn-sm is-hidden">
+              Quitar audio
+            </button>
+          </div>
+          <p id="ev-audio-meta" class="muted-text">Opcional: puedes analizar tu foto o video sin audio.</p>
+          <audio id="ev-audio-player" controls class="voz-audio-player is-hidden"></audio>
+        </div>
+
         <div class="privacy-notice" role="note">
-          <strong>Privacidad técnica:</strong> No pedimos RUC, DNI ni nombres. Tu foto se revisa al instante en memoria y no se guarda.
+          <strong>Privacidad técnica:</strong> No pedimos RUC, DNI ni nombres. Tu foto, video y audio se revisan al instante en memoria y no se guardan.
         </div>
 
         <div id="loading-panel" class="card loading-panel is-hidden" aria-live="polite">
           <h3>Analizando tu local...</h3>
           <ol class="progress-steps" id="progress-steps">
-            <li data-load-step="0">1. Comprimiendo y enviando foto</li>
+            <li data-load-step="0">1. Preparando y enviando evidencia en RAM</li>
             <li data-load-step="1">2. Detectando riesgos en tu local</li>
             <li data-load-step="2">3. Consultando Ley 29783 y datos MTPE</li>
             <li data-load-step="3">4. Calculando multas SUNAFIL 2026</li>
@@ -389,22 +447,24 @@
         </div>
       </div>
 
-      <!-- PESTAÑA 3: VOZ / PREGUNTAS RÁPIDAS (CORTE 3B) -->
+      <!-- PESTAÑA 3: SIN CÁMARA (VOZ / PREGUNTAS MTPE) -->
       <div id="panel-inclusivo" class="mode-panel is-hidden">
-        <div class="submode-tabs" role="tablist" aria-label="Opciones sin cámara fija">
+        <div class="submode-tabs" role="tablist" aria-label="Opciones sin cámara">
           <button type="button" id="btn-sub-voz" class="submode-tab is-active" role="tab" aria-selected="true">
-            Nota de voz guiada (20–30 s)
+            Solo Voz Guiada (20–30 s)
           </button>
           <button type="button" id="btn-sub-entrevista" class="submode-tab" role="tab" aria-selected="false">
             Entrevista rápida MTPE (5 preguntas)
           </button>
         </div>
 
-        <!-- SUB-MODO A: AUDIO GUIADO -->
+        <!-- SUB-MODO A: SOLO VOZ GUIADA -->
         <div id="inclusivo-sub-voz" class="submode-panel">
           <div class="card guide-card">
-            <h3>Cuéntanos con tu voz (20–30 segundos)</h3>
-            <p class="muted-text">Para no quedarte en blanco, responde en tu nota de voz estas 3 preguntas de tu rubro:</p>
+            <h3>Cuéntanos con tu voz sin necesidad de cámara</h3>
+            <p class="muted-text">
+              Ideal cuando no hay cámara, falta luz o quieres reportar riesgos invisibles (ruido, gases, químicos, calor o posturas). Responde estas 3 guías de tu rubro:
+            </p>
             <ol id="voz-preguntas-guia" class="mini-list"></ol>
           </div>
 
@@ -428,14 +488,6 @@
             </div>
 
             <audio id="voz-audio-player" controls class="voz-audio-player is-hidden"></audio>
-
-            <div class="voz-foto-opcional">
-              <label for="voz-foto-input" class="btn btn-outline btn-sm">
-                Adjuntar 1 foto de apoyo (opcional)
-              </label>
-              <input id="voz-foto-input" type="file" accept="image/*" class="sr-only">
-              <span id="voz-foto-meta" class="muted-text">Opcional: sirve para reforzar puntos visibles.</span>
-            </div>
 
             <div class="voz-submit-row">
               <button type="button" id="btn-voz-analizar" class="btn btn-primary btn-full" disabled>
@@ -480,11 +532,14 @@
     <section id="step-3" class="step-panel" aria-labelledby="titulo-paso-3">
       <div class="results-top-bar no-print">
         <div>
-          <h2 id="titulo-paso-3">Paso 3 · Tu Plan de Prevención</h2>
+          <div class="panel-header-row">
+            <h2 id="titulo-paso-3">Paso 3 · Tu Plan de Prevención</h2>
+            <span id="step3-rol-badge" class="rol-badge-context is-hidden">Modo visita · Supervisor SST</span>
+          </div>
           <p id="reporte-subtitulo" class="panel-lead"></p>
         </div>
         <button type="button" id="btn-otra-foto-top" class="btn btn-outline">
-          Analizar otra foto
+          Revisar otra evidencia
         </button>
       </div>
 
@@ -516,8 +571,9 @@
         </div>
         <div class="canvas-stage">
           <canvas id="overlay-canvas" aria-label="Fotografía analizada con recuadros de riesgos detectados"></canvas>
+          <video id="reporte-video-player" class="reporte-video-player is-hidden" controls playsinline></video>
         </div>
-        <p class="field-help">
+        <p id="visor-help-text" class="field-help">
           Toca un recuadro sobre la foto para ir directo al riesgo, o toca un riesgo de la lista para ubicarlo aquí.
         </p>
       </div>
@@ -589,6 +645,69 @@
       </footer>
     </section>
   </main>
+
+  <button
+    type="button"
+    id="btn-agente-fab"
+    class="agente-fab is-hidden no-print"
+    aria-haspopup="dialog"
+    aria-expanded="false"
+    aria-controls="agente-drawer"
+  >
+    <span class="agente-fab-dot" aria-hidden="true"></span>
+    <span>Hablar con mi Agente</span>
+  </button>
+
+  <div id="agente-drawer-backdrop" class="agente-drawer-backdrop is-hidden no-print">
+    <aside
+      id="agente-drawer"
+      class="agente-drawer is-hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="agente-drawer-title"
+    >
+      <div class="agente-drawer-header">
+        <div>
+          <h2 id="agente-drawer-title">Tu Agente Prevencionista</h2>
+          <p id="agente-context-badge" class="agente-context-badge">
+            Listo para asesorarte sobre tu local
+          </p>
+        </div>
+        <button type="button" id="btn-agente-close" class="btn btn-outline btn-sm sup-back-link" aria-label="Cerrar panel del agente">
+          Cerrar
+        </button>
+      </div>
+
+      <div id="agente-messages-list" class="agente-messages-list" aria-live="polite"></div>
+
+      <p id="agente-typing-status" class="agente-typing is-hidden">
+        Consultando MTPE, Ley 29783 y SUNAFIL 2026...
+      </p>
+
+      <div class="agente-quick-wrap">
+        <span class="agente-quick-label">Preguntas rápidas:</span>
+        <div id="agente-quick-chips" class="agente-quick-chips"></div>
+      </div>
+
+      <form id="agente-form" class="agente-form">
+        <label for="agente-input" class="sr-only">Escribe tu consulta para tu Agente Prevencionista</label>
+        <input
+          id="agente-input"
+          type="text"
+          class="text-input agente-input"
+          maxlength="600"
+          placeholder="Pregunta sobre riesgos, Ley 29783 o multas..."
+          autocomplete="off"
+        >
+        <button type="button" id="btn-agente-voice" class="btn btn-outline btn-sm" aria-pressed="false">
+          Dictar
+        </button>
+        <button type="submit" id="btn-agente-send" class="btn btn-primary btn-sm">
+          Enviar
+        </button>
+      </form>
+    </aside>
+  </div>
 
   <footer id="sticky-footer" class="sticky-footer no-print">
     <div class="container sticky-inner">

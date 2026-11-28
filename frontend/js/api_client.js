@@ -124,6 +124,7 @@ export async function analizarVisual({
   region,
   tipo_empresa,
   tramo_trabajadores,
+  rol_usuario = "dueno_mype",
   origen = "foto",
   camara_id = "CAM 01",
   signal = undefined,
@@ -134,6 +135,7 @@ export async function analizarVisual({
   formData.append("region", region);
   formData.append("tipo_empresa", tipo_empresa);
   formData.append("tramo_trabajadores", tramo_trabajadores);
+  formData.append("rol_usuario", rol_usuario);
   formData.append("origen", origen);
   if (origen === "vigia") {
     formData.append("camara_id", (camara_id || "CAM 01").trim() || "CAM 01");
@@ -211,6 +213,59 @@ export async function limpiarAlertas() {
   return resp.json();
 }
 
+export async function analizarEvidencia({
+  evidenciaBlob,
+  evidenciaFilename,
+  audioBlob = null,
+  audioFilename = null,
+  rubro_ui,
+  region,
+  tipo_empresa,
+  tramo_trabajadores,
+  rol_usuario = "dueno_mype",
+}) {
+  const formData = new FormData();
+  formData.append("evidencia", evidenciaBlob, evidenciaFilename || "evidencia.jpg");
+  if (audioBlob) {
+    formData.append("audio", audioBlob, audioFilename || "explicacion.webm");
+  }
+  formData.append("rubro_ui", rubro_ui);
+  formData.append("region", region);
+  formData.append("tipo_empresa", tipo_empresa);
+  formData.append("tramo_trabajadores", tramo_trabajadores);
+  formData.append("rol_usuario", rol_usuario);
+
+  let resp;
+  try {
+    resp = await fetch("/api/analizar-evidencia", {
+      method: "POST",
+      body: formData,
+    });
+  } catch {
+    const err = new Error(
+      "No se pudo conectar con el servidor. Revisa tu conexión e intenta nuevamente."
+    );
+    err.retryable = true;
+    throw err;
+  }
+
+  if (!resp.ok) {
+    let detail = "";
+    try {
+      const errJson = await resp.json();
+      detail = typeof errJson?.detail === "string" ? errJson.detail : "";
+    } catch {
+      detail = "";
+    }
+    const err = new Error(traducirErrorHttp(resp.status, detail));
+    err.status = resp.status;
+    err.retryable = resp.status === 503 || resp.status === 429 || resp.status === 504;
+    throw err;
+  }
+
+  return resp.json();
+}
+
 export async function analizarVoz({
   audioBlob,
   audioFilename,
@@ -220,6 +275,7 @@ export async function analizarVoz({
   region,
   tipo_empresa,
   tramo_trabajadores,
+  rol_usuario = "dueno_mype",
 }) {
   const formData = new FormData();
   formData.append("audio", audioBlob, audioFilename || "nota-voz.webm");
@@ -230,6 +286,7 @@ export async function analizarVoz({
   formData.append("region", region);
   formData.append("tipo_empresa", tipo_empresa);
   formData.append("tramo_trabajadores", tramo_trabajadores);
+  formData.append("rol_usuario", rol_usuario);
 
   let resp;
   try {
@@ -288,6 +345,52 @@ export async function evaluarEntrevista({ perfil, respuestas }) {
   } catch {
     const err = new Error(
       "No se pudo conectar con el servidor. Revisa tu conexión e intenta nuevamente."
+    );
+    err.retryable = true;
+    throw err;
+  }
+
+  if (!resp.ok) {
+    let detail = "";
+    try {
+      const errJson = await resp.json();
+      detail = typeof errJson?.detail === "string" ? errJson.detail : "";
+    } catch {
+      detail = "";
+    }
+    const err = new Error(traducirErrorHttp(resp.status, detail));
+    err.status = resp.status;
+    err.retryable = resp.status === 503 || resp.status === 429 || resp.status === 504;
+    throw err;
+  }
+
+  return resp.json();
+}
+
+export async function consultarAgente({
+  perfil,
+  pregunta,
+  historial = [],
+  contexto_hallazgos = [],
+}) {
+  let resp;
+  try {
+    resp = await fetch("/api/agente/consultar", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        perfil,
+        pregunta,
+        historial,
+        contexto_hallazgos,
+      }),
+    });
+  } catch {
+    const err = new Error(
+      "No se pudo conectar con tu Agente Prevencionista. Revisa tu conexión e intenta nuevamente."
     );
     err.retryable = true;
     throw err;

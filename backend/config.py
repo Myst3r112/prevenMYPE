@@ -41,6 +41,7 @@ _claves_iniciales = get_gemini_api_keys()
 GEMINI_API_KEY: str = _claves_iniciales[0] if _claves_iniciales else ""
 # Por lineamientos vigentes del SDK, el default reemplaza al modelo legado gemini-2.5-flash.
 GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen"
+GEMINI_VIGIA_MODEL: str = os.getenv("GEMINI_VIGIA_MODEL", "gemini-3.6-flash").strip() or GEMINI_MODEL
 _raw_fallbacks = os.getenv(
     "GEMINI_FALLBACK_MODELS",
     "gemini-3.7-flash,gemini-3.6-flash,gemini-4-argon,gemini-3.8-flash",
