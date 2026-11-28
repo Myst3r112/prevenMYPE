@@ -21,6 +21,21 @@
     </div>
   </header>
 
+  <div id="vigia-bg-bar" class="vigia-bg-bar is-hidden no-print" role="status" aria-live="polite">
+    <div class="container vigia-bg-inner">
+      <div class="vigia-bg-status">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span id="vigia-bg-text">VIGÍA ACTIVO EN SEGUNDO PLANO · 0 cámara(s) vigilando</span>
+        <span id="vigia-bg-alert-pill" class="badge badge-sev-MUY_GRAVE is-hidden">ALERTA CRÍTICA</span>
+      </div>
+      <div id="vigia-bg-dock" class="vigia-bg-dock" aria-label="Mini monitores en segundo plano"></div>
+      <div class="vigia-bg-actions">
+        <button type="button" id="btn-bg-ver-camaras" class="btn btn-primary btn-sm">Ver cámaras</button>
+        <button type="button" id="btn-bg-detener-todas" class="btn btn-outline btn-sm sup-back-link">Detener todas</button>
+      </div>
+    </div>
+  </div>
+
   <nav class="stepper-bar no-print" aria-label="Pasos de revisión">
     <div class="container">
       <ol class="stepper" id="stepper">
@@ -169,14 +184,45 @@
           </span>
         </div>
 
+        <div class="card vigia-multicam-bar">
+          <div class="vigia-counters-row">
+            <span class="counter-pill">
+              Cámaras activas: <strong id="vigia-active-count">0</strong> / 4
+            </span>
+            <span class="counter-pill">
+              Cámaras físicas detectadas en este equipo: <strong id="vigia-physical-count">0</strong>
+            </span>
+          </div>
+
+          <div class="vigia-channels-row">
+            <div id="vigia-channel-chips" class="vigia-channel-chips" role="tablist" aria-label="Canales de cámara"></div>
+            <div class="vigia-channel-actions">
+              <button type="button" id="btn-vigia-add" class="btn btn-outline btn-sm">
+                + Agregar cámara / canal
+              </button>
+              <button type="button" id="btn-vigia-remove" class="btn btn-outline btn-sm is-hidden">
+                Quitar canal
+              </button>
+              <button type="button" id="btn-vigia-stop-all" class="btn btn-secondary btn-sm is-hidden">
+                Detener todas
+              </button>
+            </div>
+          </div>
+
+          <div class="view-mode-switch" role="group" aria-label="Modo de visualización de cámaras">
+            <button type="button" id="btn-view-focused" class="btn btn-outline btn-sm is-active" aria-pressed="true">
+              Vista enfocada (1 grande)
+            </button>
+            <button type="button" id="btn-view-mosaic" class="btn btn-outline btn-sm" aria-pressed="false">
+              Vista mosaico (todas a la vez)
+            </button>
+          </div>
+        </div>
+
         <div class="vigia-layout">
           <div class="vigia-main-col">
-            <div class="vigia-stage">
-              <video id="vigia-video" autoplay muted playsinline></video>
-              <canvas id="vigia-overlay" aria-label="Detecciones en tiempo real sobre cámara"></canvas>
-              <div id="vigia-empty-stage" class="vigia-empty-stage">
-                <p>Enciende tu cámara o carga un video corto para empezar la vigilancia continua.</p>
-              </div>
+            <div id="vigia-stage-slot">
+              <div id="vigia-stages-host" class="vigia-stages-host mode-focused"></div>
             </div>
 
             <div class="vigia-controls-grid">
@@ -188,7 +234,7 @@
               </label>
               <input id="vigia-video-input" type="file" accept="video/mp4,video/webm,video/*" class="sr-only">
               <button type="button" id="btn-vigia-stop" class="btn btn-outline is-hidden">
-                Detener vigilancia
+                Detener este canal
               </button>
               <button type="button" id="btn-vigia-now" class="btn btn-primary" disabled>
                 Analizar instante ahora

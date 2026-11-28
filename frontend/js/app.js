@@ -68,6 +68,11 @@ const els = {
   errorBannerText: document.getElementById("error-banner-text"),
   errorRetryBtn: document.getElementById("error-retry-btn"),
   errorCloseBtn: document.getElementById("error-close-btn"),
+  vigiaBgBar: document.getElementById("vigia-bg-bar"),
+  vigiaBgText: document.getElementById("vigia-bg-text"),
+  vigiaBgAlertPill: document.getElementById("vigia-bg-alert-pill"),
+  btnBgVerCamaras: document.getElementById("btn-bg-ver-camaras"),
+  btnBgDetenerTodas: document.getElementById("btn-bg-detener-todas"),
   stickyBack: document.getElementById("btn-sticky-back"),
   stickyPrimary: document.getElementById("btn-sticky-primary"),
   reporteSubtitulo: document.getElementById("reporte-subtitulo"),
@@ -122,7 +127,29 @@ function irAPaso(paso) {
     }
   });
   actualizarStickyFooter();
+  actualizarDockSegundoPlano();
   window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function actualizarDockSegundoPlano() {
+  if (!vigia || !els.vigiaBgBar) {
+    return;
+  }
+  const activeCount = vigia.getActiveCount();
+  const viendoVigia = state.currentStep === 2 && state.activeModeTab === "vigia";
+  const enSegundoPlano = activeCount > 0 && !viendoVigia;
+
+  els.vigiaBgBar.classList.toggle("is-hidden", !enSegundoPlano);
+  vigia.setBackgroundMode(enSegundoPlano);
+
+  if (enSegundoPlano) {
+    const hasAlert = vigia.hasActiveAlert();
+    els.vigiaBgBar.classList.toggle("has-alert", hasAlert);
+    els.vigiaBgAlertPill.classList.toggle("is-hidden", !hasAlert);
+    els.vigiaBgText.textContent = `VIGÍA ACTIVO EN SEGUNDO PLANO · ${activeCount} ${
+      activeCount === 1 ? "cámara vigilando" : "cámaras vigilando"
+    }`;
+  }
 }
 
 function actualizarStickyFooter() {
@@ -134,8 +161,9 @@ function actualizarStickyFooter() {
     els.stickyBack.classList.remove("is-hidden");
     els.stickyBack.disabled = state.isLoading;
     if (state.activeModeTab === "vigia") {
+      const ch = vigia?.getFocusedChannel();
       els.stickyPrimary.textContent = "Analizar instante ahora";
-      els.stickyPrimary.disabled = !vigia?.isActive || vigia?.inFlight;
+      els.stickyPrimary.disabled = !ch?.isActive || ch?.inFlight;
     } else if (state.activeModeTab === "inclusivo") {
       els.stickyPrimary.textContent = inclusivo?.getPrimaryButtonLabel() || "Analizar ahora";
       els.stickyPrimary.disabled = !inclusivo?.canSubmitActive();
@@ -161,13 +189,11 @@ function cambiarPestanaModo(tab) {
   els.panelVigia.classList.toggle("is-hidden", tab !== "vigia");
   els.panelFoto.classList.toggle("is-hidden", tab !== "foto");
   els.panelInclusivo.classList.toggle("is-hidden", tab !== "inclusivo");
-  if (tab !== "vigia" && vigia?.isActive) {
-    vigia.stop();
-  }
   if (tab === "inclusivo") {
     inclusivo?.syncPerfil();
   }
   actualizarStickyFooter();
+  actualizarDockSegundoPlano();
 }
 
 function iniciarAnimacionCarga() {
@@ -422,7 +448,7 @@ function enlazarEventos() {
       irAPaso(2);
     } else if (state.currentStep === 2) {
       if (state.activeModeTab === "vigia") {
-        vigia?.analyzeFrame(true);
+        vigia?.analyzeFocusedNow();
       } else if (state.activeModeTab === "inclusivo") {
         inclusivo?.submitActive();
       } else {
@@ -491,9 +517,17 @@ async function init() {
     {
       statusBar: document.getElementById("vigia-status-bar"),
       statusText: document.getElementById("vigia-status-text"),
-      video: document.getElementById("vigia-video"),
-      overlay: document.getElementById("vigia-overlay"),
-      emptyStage: document.getElementById("vigia-empty-stage"),
+      activeCount: document.getElementById("vigia-active-count"),
+      physicalCount: document.getElementById("vigia-physical-count"),
+      channelChips: document.getElementById("vigia-channel-chips"),
+      btnAdd: document.getElementById("btn-vigia-add"),
+      btnRemove: document.getElementById("btn-vigia-remove"),
+      btnStopAll: document.getElementById("btn-vigia-stop-all"),
+      btnViewFocused: document.getElementById("btn-view-focused"),
+      btnViewMosaic: document.getElementById("btn-view-mosaic"),
+      stageSlot: document.getElementById("vigia-stage-slot"),
+      stagesHost: document.getElementById("vigia-stages-host"),
+      bgDock: document.getElementById("vigia-bg-dock"),
       btnCamera: document.getElementById("btn-vigia-camera"),
       videoInput: document.getElementById("vigia-video-input"),
       btnStop: document.getElementById("btn-vigia-stop"),
@@ -530,11 +564,21 @@ async function init() {
       state.vigiaSnapshotUrl = snapshotUrl;
       await mostrarResultados(reporte);
     },
-    (msg) => mostrarError(msg)
+    (msg) => mostrarError(msg),
+    () => {
+      actualizarStickyFooter();
+      actualizarDockSegundoPlano();
+    }
   );
-  // Actualizar botón sticky cuando cambia estado del video en Modo Vigía
-  document.getElementById("vigia-video").addEventListener("playing", actualizarStickyFooter);
-  document.getElementById("btn-vigia-stop").addEventListener("click", actualizarStickyFooter);
+
+  els.btnBgVerCamaras.addEventListener("click", () => {
+    irAPaso(2);
+    cambiarPestanaModo("vigia");
+  });
+  els.btnBgDetenerTodas.addEventListener("click", () => {
+    vigia?.stopAll();
+    actualizarDockSegundoPlano();
+  });
 
   inclusivo = new InclusivoController(
     {

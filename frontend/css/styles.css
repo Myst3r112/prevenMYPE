@@ -1166,14 +1166,246 @@ a:focus-visible {
   margin-bottom: 12px;
 }
 
-#vigia-video {
+.vigia-bg-bar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  background: #0b2545;
+  color: #ffffff;
+  border-bottom: 2px solid #93c5fd;
+  padding: 8px 0;
+  box-shadow: 0 3px 12px rgba(11, 37, 69, 0.3);
+}
+
+.vigia-bg-bar.has-alert {
+  background: var(--sev-muy-grave-bg);
+  border-bottom-color: #fecaca;
+}
+
+.vigia-bg-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.vigia-bg-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-weight: 800;
+  font-size: 0.92rem;
+}
+
+.vigia-bg-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vigia-bg-dock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vigia-bg-dock .vigia-stages-host {
+  display: flex;
+  gap: 6px;
+}
+
+.vigia-bg-dock .vigia-cam-tile {
+  width: 84px;
+  height: 48px;
+  min-height: 48px;
+  margin: 0;
+  border-width: 1px;
+}
+
+.vigia-bg-dock .vigia-tile-header,
+.vigia-bg-dock .vigia-empty-stage,
+.vigia-bg-dock .vigia-tile-overlay {
+  display: none;
+}
+
+.vigia-bg-dock .vigia-tile-video {
+  width: 84px;
+  height: 48px;
+  max-height: 48px;
+  object-fit: cover;
+}
+
+.vigia-multicam-bar {
+  padding: 12px 14px;
+}
+
+.vigia-counters-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.counter-pill {
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+}
+
+.vigia-channels-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.vigia-channel-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vigia-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 2px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.vigia-chip.is-active {
+  border-color: var(--primary);
+  background: #e8f1fb;
+  color: var(--primary);
+}
+
+.chip-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #64748b;
+}
+
+.chip-dot.dot-live {
+  background: #15803d;
+}
+
+.chip-dot.dot-alert {
+  background: #dc2626;
+}
+
+.vigia-channel-actions,
+.view-mode-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.view-mode-switch .btn.is-active {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+
+.vigia-stages-host {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.vigia-stages-host.mode-focused {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.vigia-stages-host.mode-focused .vigia-cam-tile.is-focused {
+  grid-column: 1 / -1;
+  order: -1;
+}
+
+.vigia-stages-host.mode-focused .vigia-cam-tile:not(.is-focused) .vigia-tile-video {
+  max-height: 120px;
+}
+
+.vigia-stages-host.mode-focused .vigia-cam-tile:not(.is-focused) {
+  min-height: 110px;
+}
+
+.vigia-stages-host.mode-mosaic {
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 600px) {
+  .vigia-stages-host.mode-mosaic {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.vigia-cam-tile {
+  position: relative;
+  width: 100%;
+  min-height: 240px;
+  background: #0f172a;
+  border: 2px solid #334155;
+  border-radius: var(--radius);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.vigia-cam-tile.is-focused {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(15, 76, 129, 0.28);
+}
+
+.vigia-cam-tile.has-alert {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.35);
+}
+
+.vigia-tile-header {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.vigia-tile-media {
+  position: relative;
+  width: 100%;
+}
+
+.vigia-tile-video {
   display: block;
   width: 100%;
-  max-height: 440px;
+  max-height: 400px;
   object-fit: contain;
 }
 
-#vigia-overlay {
+.vigia-stages-host.mode-mosaic .vigia-tile-video {
+  max-height: 240px;
+}
+
+.vigia-tile-overlay {
   position: absolute;
   inset: 0;
   width: 100%;

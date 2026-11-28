@@ -1,10 +1,10 @@
 /**
- * Controlador del Modo Vigía Continuo (Corte 3A):
- * - Doble fuente: cámara en vivo (getUserMedia) o video de prueba (.mp4/.webm) en bucle
- * - Compuerta de cambio 64x64 px para ahorrar cuota (omitida en análisis manual)
- * - Candado in-flight + cooldown de 60s por categoría SST + silencio 10 min
- * - Overlay <canvas> en tiempo real + voz/tono Web Audio según gravedad
- * - Sincronización bidireccional con /api/alertas (RAM)
+ * Controlador Multicámara del Modo Vigía Continuo (hasta 4 canales simultáneos):
+ * - Vigilancia persistente en segundo plano (nunca se detiene al cambiar de pestaña o paso)
+ * - Cada canal tiene su propio <video>, <canvas> box_2d, fuente (webcam o MP4/WebM), camara_id,
+ *   compuerta 64x64 px (con refresco cada 3 ciclos si hay alerta activa) y candado in-flight
+ * - Vista enfocada (1 grande) y Vista mosaico (grilla 2x2 CCTV)
+ * - Sincronización cada 4s con /api/alertas (RAM) y bitácora unificada multi-canal
  */
 
 import {
@@ -19,46 +19,33 @@ const COLORES_VIGIA = {
   LEVE: { stroke: "#64748b", fill: "rgba(51, 65, 85, 0.16)", badge: "#334155", label: "■ LEVE" },
 };
 
+const MAX_CAMARAS = 4;
 const COOLDOWN_MS = 60 * 1000;
 const MUTE_MS = 10 * 60 * 1000;
 
 export class VigiaController {
-  constructor(els, getPerfil, onVerPlanCompleto, onError) {
+  constructor(els, getPerfil, onVerPlanCompleto, onError, onStateChange) {
     this.els = els;
     this.getPerfil = getPerfil;
     this.onVerPlanCompleto = onVerPlanCompleto;
     this.onError = onError;
+    this.onStateChange = onStateChange;
 
-    this.stream = null;
-    this.videoObjectUrl = null;
-    this.isActive = false;
-    this.inFlight = false;
-    this.activeController = null;
-    this.timerId = null;
-    this.syncId = null;
-    this.lastLumaVector = null;
-    this.staticSkipCount = 0;
-    this.selectedDeviceId = "";
+    this.channels = [];
+    this.focusedId = null;
+    this.nextSeq = 1;
+    this.viewMode = "focused"; // "focused" | "mosaic"
+    this.physicalDevices = [];
     this.cooldownByCategory = new Map();
     this.mutedUntil = 0;
-
-    this.lastReporte = null;
-    this.lastSnapshotUrl = null;
-    this.currentAlertId = null;
-    this.currentHallazgos = [];
     this.logEntries = [];
-
-    this.gateCanvas = document.createElement("canvas");
-    this.gateCanvas.width = 64;
-    this.gateCanvas.height = 64;
-    this.gateCtx = this.gateCanvas.getContext("2d", { willReadFrequently: true });
-
-    this.captureCanvas = document.createElement("canvas");
-    this.captureCtx = this.captureCanvas.getContext("2d");
+    this.syncId = null;
 
     this._bindEvents();
     this._syncSupervisorUrl();
+    this.addChannel("CAM 01 · Área principal");
     this._enumerateCameras();
+    this._startSyncPolling();
   }
 
   _syncSupervisorUrl() {
@@ -68,47 +55,113 @@ export class VigiaController {
   }
 
   async _enumerateCameras() {
-    if (!navigator.mediaDevices?.enumerateDevices || !this.els.deviceSelect) {
+    if (!navigator.mediaDevices?.enumerateDevices) {
       return;
     }
     try {
       const devices = await navigator.mediaDevices.enumerateDevices();
-      const videoInputs = devices.filter((d) => d.kind === "videoinput");
-      const current = this.selectedDeviceId;
-      const options = ['<option value="">Cámara predeterminada</option>'];
-      videoInputs.forEach((dev, idx) => {
-        const label = dev.label || `Cámara ${idx + 1}`;
-        const sel = dev.deviceId === current ? "selected" : "";
-        options.push(`<option value="${this._esc(dev.deviceId)}" ${sel}>${this._esc(label)}</option>`);
-      });
-      this.els.deviceSelect.innerHTML = options.join("");
+      this.physicalDevices = devices.filter((d) => d.kind === "videoinput");
+      if (this.els.physicalCount) {
+        this.els.physicalCount.textContent = String(this.physicalDevices.length);
+      }
+      this._renderDeviceSelect();
     } catch {
-      // Ignorar si el navegador restringe enumerar dispositivos antes de permiso
+      // Ignorar si el navegador restringe dispositivos antes de permiso
     }
   }
 
+  _renderDeviceSelect() {
+    if (!this.els.deviceSelect) {
+      return;
+    }
+    const ch = this.getFocusedChannel();
+    const current = ch?.deviceId || "";
+    const options = ['<option value="">Cámara predeterminada</option>'];
+    this.physicalDevices.forEach((dev, idx) => {
+      const label = dev.label || `Cámara ${idx + 1}`;
+      const sel = dev.deviceId === current ? "selected" : "";
+      options.push(`<option value="${this._esc(dev.deviceId)}" ${sel}>${this._esc(label)}</option>`);
+    });
+    this.els.deviceSelect.innerHTML = options.join("");
+  }
+
   _bindEvents() {
-    this.els.btnCamera.addEventListener("click", () => this.startCamera());
-    this.els.videoInput.addEventListener("change", (e) => this.startTestVideo(e));
-    this.els.btnStop.addEventListener("click", () => this.stop());
-    this.els.btnNow.addEventListener("click", () => this.analyzeFrame(true));
-    this.els.autoScanToggle.addEventListener("change", () => this._onAutoScanToggle());
-    this.els.intervalSelect.addEventListener("change", () => this._rescheduleLoop());
-    this.els.btnMute.addEventListener("click", () => this._toggleMute());
+    this.els.btnAdd.addEventListener("click", () => this.addChannel());
+    this.els.btnRemove.addEventListener("click", () => {
+      if (this.focusedId) {
+        this.removeChannel(this.focusedId);
+      }
+    });
+    this.els.btnStopAll.addEventListener("click", () => this.stopAll());
+
+    this.els.btnViewFocused.addEventListener("click", () => this.setViewMode("focused"));
+    this.els.btnViewMosaic.addEventListener("click", () => this.setViewMode("mosaic"));
+
+    this.els.channelChips.addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-channel-id]");
+      if (chip) {
+        this.selectChannel(chip.dataset.channelId);
+      }
+    });
+
+    this.els.btnCamera.addEventListener("click", () => {
+      const ch = this.getFocusedChannel();
+      if (ch) {
+        this.startCamera(ch);
+      }
+    });
+    this.els.videoInput.addEventListener("change", (e) => {
+      const ch = this.getFocusedChannel();
+      if (ch) {
+        this.startTestVideo(ch, e);
+      }
+      e.target.value = "";
+    });
+    this.els.btnStop.addEventListener("click", () => {
+      const ch = this.getFocusedChannel();
+      if (ch) {
+        this.stopChannel(ch);
+      }
+    });
+    this.els.btnNow.addEventListener("click", () => this.analyzeFocusedNow());
+
+    if (this.els.cameraNameInput) {
+      this.els.cameraNameInput.addEventListener("input", () => {
+        const ch = this.getFocusedChannel();
+        if (!ch) {
+          return;
+        }
+        ch.nombre = this.els.cameraNameInput.value.trim() || ch.defaultName;
+        ch.titleEl.textContent = ch.nombre;
+        this._renderChips();
+      });
+    }
+
     if (this.els.deviceSelect) {
       this.els.deviceSelect.addEventListener("change", () => {
-        this.selectedDeviceId = this.els.deviceSelect.value;
-        if (this.stream && this.isActive) {
-          this.startCamera();
+        const ch = this.getFocusedChannel();
+        if (!ch) {
+          return;
+        }
+        ch.deviceId = this.els.deviceSelect.value;
+        if (ch.stream && ch.isActive) {
+          this.startCamera(ch);
         }
       });
     }
 
-    this.els.btnAtendida.addEventListener("click", () => this._marcarAlerta("ATENDIDA"));
-    this.els.btnFalsa.addEventListener("click", () => this._marcarAlerta("FALSA_ALARMA"));
+    this.els.autoScanToggle.addEventListener("change", () => this._onAutoScanToggle());
+    this.els.intervalSelect.addEventListener("change", () => {
+      this.channels.forEach((ch) => this._rescheduleLoop(ch));
+    });
+    this.els.btnMute.addEventListener("click", () => this._toggleMute());
+
+    this.els.btnAtendida.addEventListener("click", () => this._marcarAlertaFocused("ATENDIDA"));
+    this.els.btnFalsa.addEventListener("click", () => this._marcarAlertaFocused("FALSA_ALARMA"));
     this.els.btnVerPlan.addEventListener("click", () => {
-      if (this.lastReporte) {
-        this.onVerPlanCompleto(this.lastReporte, this.lastSnapshotUrl);
+      const ch = this.getFocusedChannel();
+      if (ch?.lastReporte) {
+        this.onVerPlanCompleto(ch.lastReporte, ch.lastSnapshotUrl);
       }
     });
 
@@ -125,15 +178,246 @@ export class VigiaController {
       }
     });
 
-    this.els.video.addEventListener("loadedmetadata", () => this._drawOverlay());
-    window.addEventListener("resize", () => this._drawOverlay());
+    window.addEventListener("resize", () => this.channels.forEach((ch) => this._drawOverlay(ch)));
   }
 
-  _setStatus(mode, text) {
+  getFocusedChannel() {
+    return this.channels.find((c) => c.id === this.focusedId) || this.channels[0] || null;
+  }
+
+  getActiveCount() {
+    return this.channels.filter((c) => c.isActive).length;
+  }
+
+  hasActiveAlert() {
+    return this.channels.some((c) => c.isActive && Boolean(c.currentAlertId));
+  }
+
+  setBackgroundMode(isBackground) {
+    const host = this.els.stagesHost;
+    const target = isBackground ? this.els.bgDock : this.els.stageSlot;
+    if (host && target && host.parentElement !== target) {
+      target.appendChild(host);
+      if (!isBackground) {
+        window.requestAnimationFrame(() => this.channels.forEach((ch) => this._drawOverlay(ch)));
+      }
+    }
+  }
+
+  setViewMode(mode) {
+    this.viewMode = mode === "mosaic" ? "mosaic" : "focused";
+    const isMosaic = this.viewMode === "mosaic";
+    this.els.stagesHost.classList.toggle("mode-mosaic", isMosaic);
+    this.els.stagesHost.classList.toggle("mode-focused", !isMosaic);
+    this.els.btnViewFocused.classList.toggle("is-active", !isMosaic);
+    this.els.btnViewFocused.setAttribute("aria-pressed", !isMosaic ? "true" : "false");
+    this.els.btnViewMosaic.classList.toggle("is-active", isMosaic);
+    this.els.btnViewMosaic.setAttribute("aria-pressed", isMosaic ? "true" : "false");
+    window.requestAnimationFrame(() => this.channels.forEach((ch) => this._drawOverlay(ch)));
+  }
+
+  addChannel(customName = null) {
+    if (this.channels.length >= MAX_CAMARAS) {
+      return null;
+    }
+    const seq = this.nextSeq++;
+    const code = `CAM 0${seq}`;
+    const defaultName = customName || (seq === 1 ? "CAM 01 · Área principal" : `${code} · Zona ${seq}`);
+
+    const tile = document.createElement("div");
+    tile.className = "vigia-cam-tile";
+    tile.innerHTML = `
+      <div class="vigia-tile-header">
+        <span class="vigia-tile-title">${this._esc(defaultName)}</span>
+        <span class="vigia-tile-badge">En espera</span>
+      </div>
+      <div class="vigia-tile-media">
+        <video class="vigia-tile-video" autoplay muted playsinline></video>
+        <canvas class="vigia-tile-overlay" aria-label="Detecciones de ${this._esc(defaultName)}"></canvas>
+        <div class="vigia-empty-stage">
+          <p>Enciende una cámara o carga un video de prueba para este canal.</p>
+        </div>
+      </div>
+    `;
+
+    const gateCanvas = document.createElement("canvas");
+    gateCanvas.width = 64;
+    gateCanvas.height = 64;
+
+    const captureCanvas = document.createElement("canvas");
+
+    const ch = {
+      id: `ch-${seq}`,
+      code,
+      defaultName,
+      nombre: defaultName,
+      deviceId: "",
+      tile,
+      titleEl: tile.querySelector(".vigia-tile-title"),
+      badgeEl: tile.querySelector(".vigia-tile-badge"),
+      video: tile.querySelector(".vigia-tile-video"),
+      overlay: tile.querySelector(".vigia-tile-overlay"),
+      emptyStage: tile.querySelector(".vigia-empty-stage"),
+      gateCanvas,
+      gateCtx: gateCanvas.getContext("2d", { willReadFrequently: true }),
+      captureCanvas,
+      captureCtx: captureCanvas.getContext("2d"),
+      stream: null,
+      videoObjectUrl: null,
+      isActive: false,
+      inFlight: false,
+      activeController: null,
+      timerId: null,
+      lastLumaVector: null,
+      staticSkipCount: 0,
+      lastReporte: null,
+      lastSnapshotUrl: null,
+      currentAlertId: null,
+      currentHallazgos: [],
+      statusMode: "idle",
+      statusText: "VIGILANDO (sin cambios)",
+      quotaHint: "Vigilancia continua activada (cada 6 s). Inicia cámara o video en este canal.",
+      insuficienteMsg: "",
+    };
+
+    tile.addEventListener("click", () => this.selectChannel(ch.id));
+    ch.video.addEventListener("loadedmetadata", () => this._drawOverlay(ch));
+    ch.video.addEventListener("playing", () => this.onStateChange?.());
+
+    this.channels.push(ch);
+    this.els.stagesHost.appendChild(tile);
+    this.selectChannel(ch.id);
+    return ch;
+  }
+
+  removeChannel(id) {
+    if (this.channels.length <= 1) {
+      return;
+    }
+    const idx = this.channels.findIndex((c) => c.id === id);
+    if (idx === -1) {
+      return;
+    }
+    const ch = this.channels[idx];
+    this.stopChannel(ch);
+    ch.tile.remove();
+    this.channels.splice(idx, 1);
+
+    if (this.focusedId === id) {
+      const next = this.channels[Math.max(0, idx - 1)] || this.channels[0];
+      this.selectChannel(next.id);
+    } else {
+      this._renderGlobalControls();
+    }
+  }
+
+  selectChannel(id) {
+    const ch = this.channels.find((c) => c.id === id);
+    if (!ch) {
+      return;
+    }
+    this.focusedId = id;
+    this.channels.forEach((c) => c.tile.classList.toggle("is-focused", c.id === id));
+    this._syncFocusedUI();
+    window.requestAnimationFrame(() => this.channels.forEach((c) => this._drawOverlay(c)));
+  }
+
+  _syncFocusedUI() {
+    const ch = this.getFocusedChannel();
+    this._renderGlobalControls();
+    this._renderChips();
+    if (!ch) {
+      return;
+    }
+
+    if (this.els.cameraNameInput) {
+      this.els.cameraNameInput.value = ch.nombre;
+    }
+    this._renderDeviceSelect();
+
+    this.els.btnStop.classList.toggle("is-hidden", !ch.isActive);
+    this.els.btnNow.disabled = !ch.isActive || ch.inFlight;
+    this._setStatusBar(ch.statusMode, `${ch.nombre} · ${ch.statusText}`);
+    this.els.quotaHint.textContent = ch.quotaHint;
+    this.els.btnVerPlan.disabled = !ch.lastReporte;
+
+    if (ch.insuficienteMsg) {
+      this.els.insuficienteBox.classList.remove("is-hidden");
+      this.els.insuficienteMsg.textContent = ch.insuficienteMsg;
+    } else {
+      this.els.insuficienteBox.classList.add("is-hidden");
+    }
+
+    const critico = ch.currentHallazgos.find(
+      (h) => h.gravedad_sunafil === "MUY_GRAVE" || h.gravedad_sunafil === "GRAVE"
+    );
+    if (critico && ch.currentAlertId) {
+      this._mostrarBannerCritico(critico);
+    } else {
+      this.els.alertBanner.classList.add("is-hidden");
+    }
+
+    this._renderLiveHallazgos(ch);
+    this.onStateChange?.();
+  }
+
+  _renderGlobalControls() {
+    const activeCount = this.getActiveCount();
+    if (this.els.activeCount) {
+      this.els.activeCount.textContent = String(activeCount);
+    }
+    this.els.btnAdd.disabled = this.channels.length >= MAX_CAMARAS;
+    this.els.btnRemove.classList.toggle("is-hidden", this.channels.length <= 1);
+    this.els.btnStopAll.classList.toggle("is-hidden", activeCount === 0);
+  }
+
+  _renderChips() {
+    this.els.channelChips.innerHTML = this.channels
+      .map((ch) => {
+        const activeCls = ch.id === this.focusedId ? "is-active" : "";
+        const dotCls = ch.currentAlertId
+          ? "dot-alert"
+          : ch.isActive
+          ? "dot-live"
+          : "";
+        return `
+          <button type="button" class="vigia-chip ${activeCls}" data-channel-id="${this._esc(ch.id)}">
+            <span class="chip-dot ${dotCls}" aria-hidden="true"></span>
+            <span>${this._esc(ch.nombre)}</span>
+          </button>
+        `;
+      })
+      .join("");
+  }
+
+  _setStatusBar(mode, text) {
     const bar = this.els.statusBar;
     bar.classList.remove("status-idle", "status-scanning", "status-alert", "status-blocked");
     bar.classList.add(`status-${mode}`);
     this.els.statusText.textContent = text;
+  }
+
+  _updateChannelStatus(ch, mode, text, badgeText = null) {
+    ch.statusMode = mode;
+    ch.statusText = text;
+    ch.tile.classList.toggle("has-alert", mode === "alert");
+    if (badgeText !== null) {
+      ch.badgeEl.textContent = badgeText;
+    } else if (!ch.isActive) {
+      ch.badgeEl.textContent = "En espera";
+    } else if (mode === "alert") {
+      ch.badgeEl.textContent = "ALERTA";
+    } else if (mode === "scanning") {
+      ch.badgeEl.textContent = "Revisando...";
+    } else {
+      ch.badgeEl.textContent = "En vivo";
+    }
+
+    if (ch.id === this.focusedId) {
+      this._setStatusBar(mode, `${ch.nombre} · ${text}`);
+    }
+    this._renderChips();
+    this.onStateChange?.();
   }
 
   _toggleMute() {
@@ -150,43 +434,43 @@ export class VigiaController {
     }
   }
 
-  async startCamera() {
-    this.stop();
+  async startCamera(ch) {
+    this.stopChannel(ch);
     if (!navigator.mediaDevices?.getUserMedia) {
       this.onError("Tu navegador no permite abrir la cámara aquí. Usa 'Cargar video de prueba (.mp4/.webm)'.");
       return;
     }
     try {
-      const videoConstraint = this.selectedDeviceId
-        ? { deviceId: { exact: this.selectedDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+      const videoConstraint = ch.deviceId
+        ? { deviceId: { exact: ch.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
         : { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } };
       const stream = await navigator.mediaDevices.getUserMedia({
         video: videoConstraint,
         audio: false,
       });
-      this.stream = stream;
-      this.els.video.srcObject = stream;
-      this.els.video.loop = false;
-      await this.els.video.play();
+      ch.stream = stream;
+      ch.video.srcObject = stream;
+      ch.video.loop = false;
+      await ch.video.play();
       await this._enumerateCameras();
-      this._onSourceReady();
+      this._onSourceReady(ch);
     } catch {
-      this._setStatus("blocked", "CÁMARA OBSTRUIDA / SIN LUZ O RED");
+      this._updateChannelStatus(ch, "blocked", "CÁMARA OBSTRUIDA / SIN LUZ O RED", "Sin permiso");
       this.onError("No pudimos acceder a la cámara. Revisa el permiso o usa un video de prueba.");
     }
   }
 
-  async startTestVideo(event) {
+  async startTestVideo(ch, event) {
     const file = event.target.files?.[0];
     if (!file) {
       return;
     }
-    this.stop();
+    this.stopChannel(ch);
     try {
-      const video = this.els.video;
-      this.videoObjectUrl = URL.createObjectURL(file);
+      const video = ch.video;
+      ch.videoObjectUrl = URL.createObjectURL(file);
       video.srcObject = null;
-      video.src = this.videoObjectUrl;
+      video.src = ch.videoObjectUrl;
       video.loop = true;
       video.muted = true;
 
@@ -229,90 +513,109 @@ export class VigiaController {
         await new Promise((resolve) => window.setTimeout(resolve, 400));
       }
 
-      this._onSourceReady();
+      this._onSourceReady(ch);
     } catch {
       this.onError("No se pudo reproducir el video seleccionado. Prueba con MP4 o WebM.");
     }
   }
 
-  _onSourceReady() {
-    this.isActive = true;
-    this.lastLumaVector = null;
-    this.staticSkipCount = 0;
-    this.els.emptyStage.classList.add("is-hidden");
-    this.els.btnStop.classList.remove("is-hidden");
-    this.els.btnNow.disabled = false;
-    this._setStatus("idle", "VIGILANDO (sin cambios)");
-    this._startSyncPolling();
-    // Disparar primer análisis tras 500 ms sin congelar ni pausar el video en vivo
+  _onSourceReady(ch) {
+    ch.isActive = true;
+    ch.lastLumaVector = null;
+    ch.staticSkipCount = 0;
+    ch.insuficienteMsg = "";
+    ch.emptyStage.classList.add("is-hidden");
+    this._updateChannelStatus(ch, "idle", "VIGILANDO (sin cambios)", "En vivo");
+    if (ch.id === this.focusedId) {
+      this._syncFocusedUI();
+    } else {
+      this._renderGlobalControls();
+      this.onStateChange?.();
+    }
     window.setTimeout(() => {
-      if (this.isActive) {
-        this.analyzeFrame(true);
+      if (ch.isActive) {
+        this.analyzeFrame(ch, true);
       }
     }, 500);
   }
 
   _onAutoScanToggle() {
-    if (!this.isActive) {
-      return;
-    }
-    if (this.els.autoScanToggle.checked) {
-      this.els.quotaHint.textContent = "Escaneo automático activado.";
-      this._rescheduleLoop();
-    } else {
-      if (this.timerId !== null) {
-        window.clearTimeout(this.timerId);
-        this.timerId = null;
+    const enabled = this.els.autoScanToggle.checked;
+    this.channels.forEach((ch) => {
+      if (!ch.isActive) {
+        return;
       }
-      this.els.quotaHint.textContent = "Escaneo automático apagado (modo manual).";
+      if (enabled) {
+        ch.quotaHint = "Escaneo automático activado.";
+        this._rescheduleLoop(ch);
+      } else {
+        if (ch.timerId !== null) {
+          window.clearTimeout(ch.timerId);
+          ch.timerId = null;
+        }
+        ch.quotaHint = "Escaneo automático apagado (modo manual).";
+      }
+    });
+    this._syncFocusedUI();
+  }
+
+  stopChannel(ch) {
+    ch.isActive = false;
+    if (ch.activeController) {
+      ch.activeController.abort();
+      ch.activeController = null;
+    }
+    if (ch.timerId !== null) {
+      window.clearTimeout(ch.timerId);
+      ch.timerId = null;
+    }
+    if (ch.stream) {
+      ch.stream.getTracks().forEach((t) => t.stop());
+      ch.stream = null;
+    }
+    if (ch.videoObjectUrl) {
+      URL.revokeObjectURL(ch.videoObjectUrl);
+      ch.videoObjectUrl = null;
+    }
+    ch.video.pause();
+    ch.video.srcObject = null;
+    ch.video.removeAttribute("src");
+    ch.emptyStage.classList.remove("is-hidden");
+    ch.currentHallazgos = [];
+    ch.currentAlertId = null;
+    this._drawOverlay(ch);
+    this._updateChannelStatus(ch, "idle", "EN ESPERA", "En espera");
+    if (ch.id === this.focusedId) {
+      this._syncFocusedUI();
+    } else {
+      this._renderGlobalControls();
+      this.onStateChange?.();
     }
   }
 
-  stop() {
-    this.isActive = false;
-    if (this.activeController) {
-      this.activeController.abort();
-      this.activeController = null;
-    }
-    if (this.timerId !== null) {
-      window.clearTimeout(this.timerId);
-      this.timerId = null;
-    }
-    if (this.syncId !== null) {
-      window.clearInterval(this.syncId);
-      this.syncId = null;
-    }
-    if (this.stream) {
-      this.stream.getTracks().forEach((t) => t.stop());
-      this.stream = null;
-    }
-    if (this.videoObjectUrl) {
-      URL.revokeObjectURL(this.videoObjectUrl);
-      this.videoObjectUrl = null;
-    }
-    this.els.video.pause();
-    this.els.video.srcObject = null;
-    this.els.video.removeAttribute("src");
-    this.els.emptyStage.classList.remove("is-hidden");
-    this.els.btnStop.classList.add("is-hidden");
-    this.els.btnNow.disabled = true;
-    this.currentHallazgos = [];
-    this._drawOverlay();
-    this._setStatus("idle", "VIGILANDO (sin cambios)");
+  stopAll() {
+    this.channels.forEach((ch) => this.stopChannel(ch));
   }
 
-  _rescheduleLoop() {
-    if (this.timerId !== null) {
-      window.clearTimeout(this.timerId);
-      this.timerId = null;
+  analyzeFocusedNow() {
+    const ch = this.getFocusedChannel();
+    if (ch) {
+      this.analyzeFrame(ch, true);
     }
-    if (!this.isActive || this.inFlight || !this.els.autoScanToggle.checked) {
+  }
+
+  _rescheduleLoop(ch) {
+    if (ch.timerId !== null) {
+      window.clearTimeout(ch.timerId);
+      ch.timerId = null;
+    }
+    if (!ch.isActive || ch.inFlight || !this.els.autoScanToggle.checked) {
       return;
     }
     const seconds = Number(this.els.intervalSelect.value || 6);
-    this.timerId = window.setTimeout(() => {
-      if (this.isActive && this.els.autoScanToggle.checked) {
-        this.analyzeFrame(false);
+    ch.timerId = window.setTimeout(() => {
+      if (ch.isActive && this.els.autoScanToggle.checked) {
+        this.analyzeFrame(ch, false);
       }
     }, seconds * 1000);
   }
@@ -321,70 +624,83 @@ export class VigiaController {
     if (this.syncId !== null) {
       window.clearInterval(this.syncId);
     }
-    this.syncId = window.setInterval(() => this._syncAlertState(), 4000);
+    this.syncId = window.setInterval(() => this._syncAlertStates(), 4000);
   }
 
-  async _syncAlertState() {
-    if (!this.currentAlertId) {
+  async _syncAlertStates() {
+    const canalesConAlerta = this.channels.filter((c) => Boolean(c.currentAlertId));
+    if (canalesConAlerta.length === 0) {
       return;
     }
     try {
       const alertas = await obtenerAlertas();
-      const match = alertas.find((a) => a.id_alerta === this.currentAlertId);
-      if (match && match.estado !== "ACTIVA") {
-        this._resolverBannerLocal(
-          match.estado === "ATENDIDA" ? "Marcada como atendida desde supervisor" : "Marcada como falsa alarma"
-        );
+      for (const ch of canalesConAlerta) {
+        const match = alertas.find((a) => a.id_alerta === ch.currentAlertId);
+        if (match && match.estado !== "ACTIVA") {
+          this._resolverAlertaLocal(
+            ch,
+            match.estado === "ATENDIDA" ? "Marcada como atendida desde supervisor" : "Marcada como falsa alarma"
+          );
+        }
       }
     } catch {
-      // Ignorar fallos silenciosos de sincronización en segundo plano
+      // Ignorar fallos silenciosos en segundo plano
     }
   }
 
-  _resolverBannerLocal(nota) {
-    this.currentAlertId = null;
-    this.currentHallazgos = [];
-    this._drawOverlay();
-    this.els.alertBanner.classList.add("is-hidden");
-    this._setStatus("idle", "VIGILANDO (sin cambios)");
-    this._appendLog("INFO", nota);
+  _resolverAlertaLocal(ch, nota) {
+    ch.currentAlertId = null;
+    ch.currentHallazgos = [];
+    this._drawOverlay(ch);
+    this._updateChannelStatus(ch, "idle", "VIGILANDO (sin cambios)");
+    this._appendLog(ch.nombre, "INFO", nota);
+    if (ch.id === this.focusedId) {
+      this._syncFocusedUI();
+    }
   }
 
-  async _marcarAlerta(estado) {
-    const id = this.currentAlertId;
+  async _marcarAlertaFocused(estado) {
+    const ch = this.getFocusedChannel();
+    if (!ch) {
+      return;
+    }
+    const id = ch.currentAlertId;
     if (!id) {
-      this._resolverBannerLocal("Alerta cerrada");
+      this._resolverAlertaLocal(ch, "Alerta cerrada");
       return;
     }
     try {
       await actualizarEstadoAlerta(id, estado);
-      this._resolverBannerLocal(estado === "ATENDIDA" ? "Alerta atendida" : "Descartada como falsa alarma");
+      this._resolverAlertaLocal(
+        ch,
+        estado === "ATENDIDA" ? "Alerta atendida" : "Descartada como falsa alarma"
+      );
     } catch (err) {
       this.onError(err.message || "No se pudo actualizar la alerta.");
     }
   }
 
-  _huboCambioSignificativo() {
-    const video = this.els.video;
-    if (!video.videoWidth || !video.videoHeight || !this.gateCtx) {
+  _huboCambioSignificativo(ch) {
+    const video = ch.video;
+    if (!video.videoWidth || !video.videoHeight || !ch.gateCtx) {
       return false;
     }
-    this.gateCtx.drawImage(video, 0, 0, 64, 64);
-    const data = this.gateCtx.getImageData(0, 0, 64, 64).data;
+    ch.gateCtx.drawImage(video, 0, 0, 64, 64);
+    const data = ch.gateCtx.getImageData(0, 0, 64, 64).data;
     const totalPixels = 64 * 64;
     const luma = new Float32Array(totalPixels);
     for (let i = 0; i < totalPixels; i += 1) {
       const p = i * 4;
       luma[i] = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
     }
-    if (!this.lastLumaVector) {
-      this.lastLumaVector = luma;
+    if (!ch.lastLumaVector) {
+      ch.lastLumaVector = luma;
       return true;
     }
     let diffSum = 0;
     let changedPixels = 0;
     for (let i = 0; i < totalPixels; i += 1) {
-      const d = Math.abs(luma[i] - this.lastLumaVector[i]);
+      const d = Math.abs(luma[i] - ch.lastLumaVector[i]);
       diffSum += d;
       if (d > 18) {
         changedPixels += 1;
@@ -394,23 +710,23 @@ export class VigiaController {
     const pctChanged = changedPixels / totalPixels;
     const changed = meanDiff >= 5.5 || pctChanged >= 0.06;
     if (changed) {
-      this.lastLumaVector = luma;
+      ch.lastLumaVector = luma;
     }
     return changed;
   }
 
-  _capturarFrameJpeg() {
-    const video = this.els.video;
+  _capturarFrameJpeg(ch) {
+    const video = ch.video;
     const escala = Math.min(1, 800 / Math.max(video.videoWidth, video.videoHeight));
     const w = Math.max(1, Math.round(video.videoWidth * escala));
     const h = Math.max(1, Math.round(video.videoHeight * escala));
-    this.captureCanvas.width = w;
-    this.captureCanvas.height = h;
-    this.captureCtx.drawImage(video, 0, 0, w, h);
-    const dataUrl = this.captureCanvas.toDataURL("image/jpeg", 0.78);
+    ch.captureCanvas.width = w;
+    ch.captureCanvas.height = h;
+    ch.captureCtx.drawImage(video, 0, 0, w, h);
+    const dataUrl = ch.captureCanvas.toDataURL("image/jpeg", 0.78);
 
     return new Promise((resolve, reject) => {
-      this.captureCanvas.toBlob(
+      ch.captureCanvas.toBlob(
         (blob) => {
           if (!blob) {
             reject(new Error("No se pudo capturar el fotograma actual."));
@@ -424,109 +740,119 @@ export class VigiaController {
     });
   }
 
-  async analyzeFrame(forceImmediate) {
-    if (!this.isActive || this.inFlight) {
+  async analyzeFrame(ch, forceImmediate) {
+    if (!ch.isActive || ch.inFlight) {
       return;
     }
-    const video = this.els.video;
+    const video = ch.video;
     if (video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) {
-      this._rescheduleLoop();
+      this._rescheduleLoop(ch);
       return;
     }
 
-    const cambio = forceImmediate ? true : this._huboCambioSignificativo();
+    const cambio = forceImmediate ? true : this._huboCambioSignificativo(ch);
     let recheckPorAlertaActiva = false;
     if (!cambio) {
-      this.staticSkipCount += 1;
-      if (this.currentAlertId && this.staticSkipCount >= 3) {
+      ch.staticSkipCount += 1;
+      if (ch.currentAlertId && ch.staticSkipCount >= 3) {
         recheckPorAlertaActiva = true;
-        this.staticSkipCount = 0;
+        ch.staticSkipCount = 0;
       } else {
-        if (!this.currentAlertId) {
-          this._setStatus("idle", "VIGILANDO (sin cambios)");
+        if (!ch.currentAlertId) {
+          this._updateChannelStatus(ch, "idle", "VIGILANDO (sin cambios)");
         }
-        this.els.quotaHint.textContent = "Escena sin cambios — ahorrando cuota";
-        this._rescheduleLoop();
+        ch.quotaHint = "Escena sin cambios — ahorrando cuota";
+        if (ch.id === this.focusedId) {
+          this.els.quotaHint.textContent = ch.quotaHint;
+        }
+        this._rescheduleLoop(ch);
         return;
       }
     } else {
-      this.staticSkipCount = 0;
+      ch.staticSkipCount = 0;
     }
 
-    if (this.timerId !== null) {
-      window.clearTimeout(this.timerId);
-      this.timerId = null;
+    if (ch.timerId !== null) {
+      window.clearTimeout(ch.timerId);
+      ch.timerId = null;
     }
 
-    this.inFlight = true;
-    this.els.btnNow.disabled = true;
-    this._setStatus("scanning", "REVISANDO ESCENA...");
-    this.els.quotaHint.textContent = forceImmediate
+    ch.inFlight = true;
+    this._updateChannelStatus(ch, "scanning", "REVISANDO ESCENA...", "Revisando...");
+    ch.quotaHint = forceImmediate
       ? "Analizando instante solicitado..."
       : recheckPorAlertaActiva
       ? "Verificando si la alerta activa ya se corrigió..."
       : "Cambio detectado en escena · revisando...";
+    if (ch.id === this.focusedId) {
+      this.els.btnNow.disabled = true;
+      this.els.quotaHint.textContent = ch.quotaHint;
+    }
 
     const controller = new AbortController();
-    this.activeController = controller;
+    ch.activeController = controller;
     const timeoutId = window.setTimeout(() => controller.abort(), 45000);
 
     try {
-      const { blob, dataUrl } = await this._capturarFrameJpeg();
+      const { blob, dataUrl } = await this._capturarFrameJpeg(ch);
       const perfil = this.getPerfil();
-      const camaraId = this.els.cameraNameInput?.value.trim() || "CAM 01";
       const reporte = await analizarVisual({
         imagenBlob: blob,
-        filename: "vigia-frame.jpg",
+        filename: `${ch.id}-frame.jpg`,
         rubro_ui: perfil.rubro_ui,
         region: perfil.region,
         tipo_empresa: perfil.tipo_empresa,
         tramo_trabajadores: perfil.tramo_trabajadores,
         origen: "vigia",
-        camara_id: camaraId,
+        camara_id: ch.nombre,
         signal: controller.signal,
       });
 
-      if (!this.isActive) {
+      if (!ch.isActive) {
         return;
       }
-      this.lastReporte = reporte;
-      this.lastSnapshotUrl = dataUrl;
-      this.els.btnVerPlan.disabled = false;
-      this._procesarResultadoVigia(reporte);
+      ch.lastReporte = reporte;
+      ch.lastSnapshotUrl = dataUrl;
+      this._procesarResultadoCanal(ch, reporte);
     } catch (err) {
-      if (this.isActive) {
+      if (ch.isActive) {
         if (err?.status === 429) {
           this.els.autoScanToggle.checked = false;
-          if (this.timerId !== null) {
-            window.clearTimeout(this.timerId);
-            this.timerId = null;
-          }
-          this._setStatus("blocked", "CUOTA DIARIA ALCANZADA · CAMBIA DE CLAVE");
-          this.els.quotaHint.textContent = err.message;
+          this.channels.forEach((c) => {
+            if (c.timerId !== null) {
+              window.clearTimeout(c.timerId);
+              c.timerId = null;
+            }
+          });
+          ch.quotaHint = err.message;
+          this._updateChannelStatus(ch, "blocked", "CUOTA DIARIA ALCANZADA · CAMBIA DE CLAVE", "Cuota 429");
         } else if (err?.status === 503) {
-          this._setStatus("blocked", "SERVIDOR OCUPADO · REINTENTA EN UNOS SEGUNDOS");
-          this.els.quotaHint.textContent = err.message;
+          ch.quotaHint = err.message;
+          this._updateChannelStatus(ch, "blocked", "SERVIDOR OCUPADO · REINTENTA EN UNOS SEGUNDOS", "Ocupado");
         } else {
-          this._setStatus("blocked", "ANÁLISIS DEMORADO / REINTENTAR");
-          this.els.quotaHint.textContent =
+          ch.quotaHint =
             err?.message || "El análisis se demoró o perdió conexión. Pulsa 'Analizar instante ahora'.";
+          this._updateChannelStatus(ch, "blocked", "ANÁLISIS DEMORADO / REINTENTAR", "Reintentar");
         }
       }
     } finally {
       window.clearTimeout(timeoutId);
-      if (this.activeController === controller) {
-        this.activeController = null;
+      if (ch.activeController === controller) {
+        ch.activeController = null;
       }
-      this.inFlight = false;
-      if (this.isActive) {
-        this.els.btnNow.disabled = false;
-        this._rescheduleLoop();
+      ch.inFlight = false;
+      if (ch.id === this.focusedId) {
+        this._syncFocusedUI();
+      } else {
+        this.onStateChange?.();
+      }
+      if (ch.isActive) {
+        this._rescheduleLoop(ch);
       }
     }
   }
 
-  _procesarResultadoVigia(reporte) {
+  _procesarResultadoCanal(ch, reporte) {
     const hora = new Date().toLocaleTimeString("es-PE", {
       hour: "2-digit",
       minute: "2-digit",
@@ -534,52 +860,53 @@ export class VigiaController {
     });
 
     if (reporte.calidad_imagen === "INSUFICIENTE") {
-      this.currentHallazgos = [];
-      this._drawOverlay();
-      this._renderLiveHallazgos([]);
-      this.els.alertBanner.classList.add("is-hidden");
-      this.els.insuficienteBox.classList.remove("is-hidden");
-      this.els.insuficienteMsg.textContent = reporte.mensaje_calidad;
-      this._setStatus("blocked", "CÁMARA OBSTRUIDA / SIN LUZ O RED");
-      this.els.quotaHint.textContent = `Último análisis ${hora} · imagen insuficiente`;
+      ch.currentHallazgos = [];
+      ch.currentAlertId = null;
+      ch.insuficienteMsg = reporte.mensaje_calidad;
+      ch.quotaHint = `Último análisis ${hora} · imagen insuficiente`;
+      this._drawOverlay(ch);
+      this._updateChannelStatus(ch, "blocked", "CÁMARA OBSTRUIDA / SIN LUZ O RED", "Obstruida");
       return;
     }
 
-    this.els.insuficienteBox.classList.add("is-hidden");
-    this.currentHallazgos = reporte.hallazgos || [];
-    this._drawOverlay();
-    this._renderLiveHallazgos(this.currentHallazgos);
-    const nHallazgos = this.currentHallazgos.length;
-    this.els.quotaHint.textContent = `Último análisis ${hora} · ${nHallazgos} ${
+    ch.insuficienteMsg = "";
+    ch.currentHallazgos = reporte.hallazgos || [];
+    this._drawOverlay(ch);
+    const nHallazgos = ch.currentHallazgos.length;
+    ch.quotaHint = `Último análisis ${hora} · ${nHallazgos} ${
       nHallazgos === 1 ? "hallazgo" : "hallazgos"
     }`;
 
-    const leves = this.currentHallazgos.filter((h) => h.gravedad_sunafil === "LEVE");
-    leves.forEach((h) => this._appendLog("LEVE", `${h.titulo}: ${h.accion_correctiva}`));
+    const leves = ch.currentHallazgos.filter((h) => h.gravedad_sunafil === "LEVE");
+    leves.forEach((h) => this._appendLog(ch.nombre, "LEVE", `${h.titulo}: ${h.accion_correctiva}`));
 
-    const critico = this.currentHallazgos.find(
+    const critico = ch.currentHallazgos.find(
       (h) => h.gravedad_sunafil === "MUY_GRAVE" || h.gravedad_sunafil === "GRAVE"
     );
 
     if (!critico) {
-      this.currentAlertId = null;
-      this.els.alertBanner.classList.add("is-hidden");
-      this._setStatus("idle", "VIGILANDO (sin cambios)");
+      ch.currentAlertId = null;
+      this._updateChannelStatus(ch, "idle", "VIGILANDO (sin cambios)", "Despejada");
       return;
     }
 
-    this.currentAlertId = reporte.id_alerta || null;
-    this._setStatus("alert", "ALERTA ACTIVA");
-    this._mostrarBannerCritico(critico);
-    this._dispararSonidoEscalonado(critico);
-    this._appendLog(critico.gravedad_sunafil, `${critico.titulo} — ${critico.accion_correctiva}`);
+    ch.currentAlertId = reporte.id_alerta || null;
+    this._updateChannelStatus(ch, "alert", "ALERTA ACTIVA", "ALERTA");
+    this._dispararSonidoEscalonado(ch, critico);
+    this._appendLog(ch.nombre, critico.gravedad_sunafil, `${critico.titulo} — ${critico.accion_correctiva}`);
   }
 
-  _renderLiveHallazgos(hallazgos) {
+  _renderLiveHallazgos(ch) {
     if (!this.els.liveCount || !this.els.liveList) {
       return;
     }
+    const hallazgos = ch?.currentHallazgos || [];
     this.els.liveCount.textContent = String(hallazgos.length);
+    if (!ch?.isActive && !ch?.lastReporte) {
+      this.els.liveList.innerHTML =
+        `<p class="muted-text">Inicia la cámara o un video para ver todos los hallazgos en vivo.</p>`;
+      return;
+    }
     if (hallazgos.length === 0) {
       this.els.liveList.innerHTML =
         `<p class="muted-text">Área despejada en esta toma · Vigilando...</p>`;
@@ -602,14 +929,6 @@ export class VigiaController {
       .join("");
   }
 
-  _esc(val) {
-    return String(val ?? "")
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;");
-  }
-
   _mostrarBannerCritico(h) {
     const isMuyGrave = h.gravedad_sunafil === "MUY_GRAVE";
     this.els.alertBadges.innerHTML = `
@@ -624,22 +943,22 @@ export class VigiaController {
     this.els.alertBanner.classList.remove("is-hidden");
   }
 
-  _dispararSonidoEscalonado(h) {
+  _dispararSonidoEscalonado(ch, h) {
     const now = Date.now();
     if (this.mutedUntil > now) {
       return;
     }
-    const cat = h.categoria_sst || "General";
-    const lastPlayed = this.cooldownByCategory.get(cat) || 0;
+    const catKey = `${ch.id}:${h.categoria_sst || "General"}`;
+    const lastPlayed = this.cooldownByCategory.get(catKey) || 0;
     if (now - lastPlayed < COOLDOWN_MS) {
       return;
     }
-    this.cooldownByCategory.set(cat, now);
+    this.cooldownByCategory.set(catKey, now);
 
     if (h.gravedad_sunafil === "MUY_GRAVE" && "speechSynthesis" in window) {
       try {
         window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(`${h.titulo}. ${h.accion_correctiva}`);
+        const utter = new SpeechSynthesisUtterance(`${ch.nombre}. ${h.titulo}. ${h.accion_correctiva}`);
         utter.lang = "es-PE";
         utter.rate = 1.0;
         window.speechSynthesis.speak(utter);
@@ -673,26 +992,30 @@ export class VigiaController {
     }
   }
 
-  _appendLog(nivel, texto) {
-    const hora = new Date().toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-    this.logEntries.unshift({ hora, nivel, texto });
-    this.logEntries = this.logEntries.slice(0, 12);
+  _appendLog(camName, nivel, texto) {
+    const hora = new Date().toLocaleTimeString("es-PE", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    this.logEntries.unshift({ hora, camName, nivel, texto });
+    this.logEntries = this.logEntries.slice(0, 20);
     this.els.logList.innerHTML = this.logEntries
       .map(
         (item) => `
         <li class="vigia-log-item">
           <span class="log-time">${item.hora}</span>
-          <strong>[${item.nivel}]</strong>
-          <span>${item.texto}</span>
+          <strong>[${this._esc(item.camName)} · ${this._esc(item.nivel)}]</strong>
+          <span>${this._esc(item.texto)}</span>
         </li>
       `
       )
       .join("");
   }
 
-  _drawOverlay() {
-    const video = this.els.video;
-    const canvas = this.els.overlay;
+  _drawOverlay(ch) {
+    const video = ch.video;
+    const canvas = ch.overlay;
     if (!canvas || !video) {
       return;
     }
@@ -709,7 +1032,7 @@ export class VigiaController {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    for (const item of this.currentHallazgos) {
+    for (const item of ch.currentHallazgos) {
       if (!Array.isArray(item.box_2d) || item.box_2d.length !== 4) {
         continue;
       }
@@ -737,5 +1060,13 @@ export class VigiaController {
       ctx.fillStyle = "#ffffff";
       ctx.fillText(tag, x + 6, by + 15);
     }
+  }
+
+  _esc(val) {
+    return String(val ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
   }
 }
