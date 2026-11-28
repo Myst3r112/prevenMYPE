@@ -146,7 +146,7 @@ export async function analizarVisual({
     const isAbort = err?.name === "AbortError";
     const friendly = new Error(
       isAbort
-        ? "El análisis tardó demasiado (más de 22 s). Intenta nuevamente."
+        ? "El análisis tardó demasiado (más de 45 s). Intenta nuevamente."
         : "No se pudo conectar con el servidor. Revisa tu conexión e intenta nuevamente."
     );
     friendly.retryable = true;

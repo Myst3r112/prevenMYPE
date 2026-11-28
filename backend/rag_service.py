@@ -136,41 +136,74 @@ def _buscar_fallback(query: str, top_k: int, categoria_sst: str | None) -> list[
     return [_doc_a_cita(doc, score) for score, doc in puntuados[:top_k]]
 
 
-def buscar_normativa(
-    query: str,
-    top_k: int = 2,
-    categoria_sst: str | None = None,
+def _rankear_por_vector(
+    q_vec: np.ndarray,
+    categoria_sst: str | None,
+    top_k: int,
 ) -> list[CitaLegal]:
-    """Devuelve hasta top_k artículos verificados del JSON local."""
+    assert _index_matrix is not None
+    q_norm = np.linalg.norm(q_vec)
+    if q_norm <= 0:
+        return []
+    q_unit = q_vec / q_norm
+    sims = _index_matrix @ q_unit
+    cat_tokens = _normalizar_tokens(categoria_sst or "")
+    scores: list[tuple[float, dict]] = []
+    for idx, doc_id in enumerate(_index_ids):
+        doc = _docs_by_id[doc_id]
+        bonus = 0.05 if (cat_tokens & _normalizar_tokens(" ".join(doc.get("categoria_sst", [])))) else 0.0
+        scores.append((float(sims[idx]) + bonus, doc))
+    scores.sort(key=lambda item: item[0], reverse=True)
+    return [_doc_a_cita(doc, score) for score, doc in scores[:top_k]]
+
+
+def buscar_normativa_lote(
+    queries: list[tuple[str, str | None]],
+    top_k: int = 2,
+) -> list[list[CitaLegal]]:
+    """Enriquece múltiples hallazgos en una sola llamada en lote de embeddings."""
+    if not queries:
+        return []
     if _docs is None:
         inicializar_rag()
 
-    consulta_completa = f"{categoria_sst or ''} {query}".strip()
+    consultas_completas = [f"{cat or ''} {q}".strip() for q, cat in queries]
 
     if _index_matrix is not None and _index_ids and is_gemini_configured():
         try:
             client = genai.Client(api_key=GEMINI_API_KEY)
             res = client.models.embed_content(
                 model=GEMINI_EMBEDDING_MODEL,
-                contents=consulta_completa,
+                contents=consultas_completas,
             )
-            q_vec = np.asarray(res.embeddings[0].values, dtype=np.float32)
-            q_norm = np.linalg.norm(q_vec)
-            if q_norm > 0:
-                q_vec = q_vec / q_norm
-                sims = _index_matrix @ q_vec
-                cat_tokens = _normalizar_tokens(categoria_sst or "")
-                scores: list[tuple[float, dict]] = []
-                for idx, doc_id in enumerate(_index_ids):
-                    doc = _docs_by_id[doc_id]
-                    bonus = 0.05 if (cat_tokens & _normalizar_tokens(" ".join(doc.get("categoria_sst", [])))) else 0.0
-                    scores.append((float(sims[idx]) + bonus, doc))
-                scores.sort(key=lambda item: item[0], reverse=True)
-                return [_doc_a_cita(doc, score) for score, doc in scores[:top_k]]
+            resultados: list[list[CitaLegal]] = []
+            for idx, emb in enumerate(res.embeddings):
+                q_vec = np.asarray(emb.values, dtype=np.float32)
+                citas = _rankear_por_vector(q_vec, queries[idx][1], top_k)
+                if citas:
+                    resultados.append(citas)
+                else:
+                    resultados.append(
+                        _buscar_fallback(consultas_completas[idx], top_k=top_k, categoria_sst=queries[idx][1])
+                    )
+            if len(resultados) == len(queries):
+                return resultados
         except Exception as exc:  # pragma: no cover - fallback automático
-            logger.warning("Fallo búsqueda por embeddings, usando fallback determinista: %s", exc)
+            logger.warning("Fallo búsqueda por embeddings en lote, usando fallback determinista: %s", exc)
 
-    return _buscar_fallback(consulta_completa, top_k=top_k, categoria_sst=categoria_sst)
+    return [
+        _buscar_fallback(consultas_completas[idx], top_k=top_k, categoria_sst=queries[idx][1])
+        for idx in range(len(queries))
+    ]
+
+
+def buscar_normativa(
+    query: str,
+    top_k: int = 2,
+    categoria_sst: str | None = None,
+) -> list[CitaLegal]:
+    """Devuelve hasta top_k artículos verificados del JSON local."""
+    return buscar_normativa_lote([(query, categoria_sst)], top_k=top_k)[0]
 
 
 def estado_servicio() -> dict[str, object]:

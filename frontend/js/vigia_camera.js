@@ -365,13 +365,13 @@ export class VigiaController {
 
   _capturarFrameJpeg() {
     const video = this.els.video;
-    const escala = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+    const escala = Math.min(1, 800 / Math.max(video.videoWidth, video.videoHeight));
     const w = Math.max(1, Math.round(video.videoWidth * escala));
     const h = Math.max(1, Math.round(video.videoHeight * escala));
     this.captureCanvas.width = w;
     this.captureCanvas.height = h;
     this.captureCtx.drawImage(video, 0, 0, w, h);
-    const dataUrl = this.captureCanvas.toDataURL("image/jpeg", 0.82);
+    const dataUrl = this.captureCanvas.toDataURL("image/jpeg", 0.78);
 
     return new Promise((resolve, reject) => {
       this.captureCanvas.toBlob(
@@ -383,7 +383,7 @@ export class VigiaController {
           resolve({ blob, dataUrl });
         },
         "image/jpeg",
-        0.82
+        0.78
       );
     });
   }
@@ -419,7 +419,7 @@ export class VigiaController {
 
     const controller = new AbortController();
     this.activeController = controller;
-    const timeoutId = window.setTimeout(() => controller.abort(), 22000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 45000);
 
     try {
       const { blob, dataUrl } = await this._capturarFrameJpeg();
@@ -456,9 +456,9 @@ export class VigiaController {
           this._setStatus("blocked", "SERVIDOR OCUPADO · REINTENTA EN UNOS SEGUNDOS");
           this.els.quotaHint.textContent = err.message;
         } else {
-          this._setStatus("blocked", "CÁMARA OBSTRUIDA / SIN LUZ O RED");
+          this._setStatus("blocked", "ANÁLISIS DEMORADO / REINTENTAR");
           this.els.quotaHint.textContent =
-            err?.message || "No se pudo completar la revisión. Reintentando en el siguiente ciclo.";
+            err?.message || "El análisis se demoró o perdió conexión. Pulsa 'Analizar instante ahora'.";
         }
       }
     } finally {

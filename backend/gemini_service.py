@@ -122,18 +122,31 @@ def analizar_imagen_sst(
             modelos_candidatos.append(fb)
 
     system_prompt = construir_prompt_sistema(perfil, contexto_mtpe)
-    user_prompt = construir_prompt_usuario(perfil)
-    config = types.GenerateContentConfig(
-        system_instruction=system_prompt,
-        response_mime_type="application/json",
-        response_json_schema=RespuestaVisualGemini.model_json_schema(),
-        temperature=0.2,
-    )
+    user_prompt = construir_prompt_usuario(perfil, origen=origen)
+
+    base_config_kwargs: dict[str, object] = {
+        "system_instruction": system_prompt,
+        "response_mime_type": "application/json",
+        "response_json_schema": RespuestaVisualGemini.model_json_schema(),
+        "temperature": 0.2,
+    }
+    config_sin_thinking = types.GenerateContentConfig(**base_config_kwargs)
+    config_preferida = config_sin_thinking
+    if origen == "vigia":
+        try:
+            config_preferida = types.GenerateContentConfig(
+                **base_config_kwargs,
+                thinking_config=types.ThinkingConfig(thinking_level="LOW"),
+            )
+        except Exception:
+            config_preferida = config_sin_thinking
+
     contents = [
         types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
         user_prompt,
     ]
 
+    t_inicio = time.perf_counter()
     response = None
     modelo_usado = modelo_principal
     vio_429 = False
@@ -153,19 +166,27 @@ def analizar_imagen_sst(
 
             pares_probados += 1
             intento = 0
+            usar_thinking = origen == "vigia" and config_preferida is not config_sin_thinking
             while True:
                 intento += 1
+                cfg_actual = config_preferida if usar_thinking else config_sin_thinking
                 try:
                     response = client.models.generate_content(
                         model=candidato,
                         contents=contents,
-                        config=config,
+                        config=cfg_actual,
                     )
                     modelo_usado = candidato
                     break
                 except genai_errors.APIError as exc:
                     msg = str(exc)
                     status_code = getattr(exc, "code", None)
+                    if usar_thinking and (
+                        "thinking" in msg.lower() or status_code == 400
+                    ):
+                        usar_thinking = False
+                        logger.info("Modelo %s no aceptó thinking_config, reintentando sin él.", candidato)
+                        continue
                     if status_code in {401, 403} or "API_KEY_INVALID" in msg or "PERMISSION_DENIED" in msg:
                         raise GeminiAuthError(
                             "La GEMINI_API_KEY fue rechazada o no tiene permisos para este modelo."
@@ -237,4 +258,10 @@ def analizar_imagen_sst(
     except Exception as exc:
         raise GeminiServiceError(f"La respuesta JSON de Gemini no cumplió el esquema: {exc}") from exc
 
+    logger.info(
+        "Gemini completado origen=%s modelo=%s duracion=%.2fs",
+        origen,
+        modelo_usado,
+        time.perf_counter() - t_inicio,
+    )
     return _sanitizar_respuesta(parsed), modelo_usado

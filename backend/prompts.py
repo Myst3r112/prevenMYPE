@@ -49,9 +49,17 @@ REGLAS OBLIGATORIAS:
 7. Reporta máximo 6 hallazgos reales, priorizando los de mayor riesgo visible y evitando duplicados."""
 
 
-def construir_prompt_usuario(perfil: PerfilMYPE) -> str:
+def construir_prompt_usuario(perfil: PerfilMYPE, origen: str = "foto") -> str:
     """Mensaje de usuario conciso que acompaña a la imagen."""
-    return (
+    base = (
         f"Analiza esta fotografía del área de trabajo de un local de rubro '{perfil.rubro_ui}' "
         f"en '{perfil.region}'. Identifica únicamente peligros físicos reales y visibles en la imagen."
     )
+    if origen == "vigia":
+        return (
+            base
+            + " Modo Vigía en vivo: devuelve como máximo los 4 hallazgos más críticos "
+            "(priorizando MUY_GRAVE y GRAVE), con descripcion_simple y accion_correctiva "
+            "directas de 1 a 2 frases cortas."
+        )
+    return base

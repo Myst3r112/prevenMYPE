@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
+import time
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -44,6 +47,7 @@ from backend.schemas import (
     TramoTrabajadores,
 )
 
+logger = logging.getLogger(__name__)
 _MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB
 _ALLOWED_MIME_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
 
@@ -158,10 +162,13 @@ async def analizar_visual(
         tramo_trabajadores=tramo_trabajadores,
     )
 
+    t_total_inicio = time.perf_counter()
     resumen_mtpe = mtpe_service.consultar_siniestralidad_mtpe(perfil.rubro_ui, perfil.region)
 
+    t_gemini_inicio = time.perf_counter()
     try:
-        respuesta_gemini, modelo_usado = analizar_imagen_sst(
+        respuesta_gemini, modelo_usado = await asyncio.to_thread(
+            analizar_imagen_sst,
             image_bytes=image_bytes,
             mime_type=mime_normalizado,
             perfil=perfil,
@@ -180,6 +187,7 @@ async def analizar_visual(
         raise HTTPException(status_code=504, detail=str(exc)) from exc
     except GeminiServiceError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    t_gemini = time.perf_counter() - t_gemini_inicio
 
     # Regla HCI: orden estricto Severidad (MUY_GRAVE > GRAVE > LEVE) -> Costo (CERO -> INVERSION)
     hallazgos_crudos = (
@@ -194,13 +202,21 @@ async def analizar_visual(
         )
     )
 
+    t_rag_inicio = time.perf_counter()
+    consultas_rag = [
+        (f"{h.titulo}. {h.descripcion_simple} {h.accion_correctiva}", h.categoria_sst)
+        for h in hallazgos_crudos
+    ]
+    citas_lote = (
+        await asyncio.to_thread(rag_service.buscar_normativa_lote, consultas_rag, 2)
+        if consultas_rag
+        else []
+    )
+    t_rag = time.perf_counter() - t_rag_inicio
+
     hallazgos_enriquecidos: list[HallazgoEnriquecido] = []
     for idx, h in enumerate(hallazgos_crudos, start=1):
-        citas = rag_service.buscar_normativa(
-            query=f"{h.titulo}. {h.descripcion_simple} {h.accion_correctiva}",
-            top_k=2,
-            categoria_sst=h.categoria_sst,
-        )
+        citas = citas_lote[idx - 1] if idx - 1 < len(citas_lote) else []
         hallazgos_enriquecidos.append(
             HallazgoEnriquecido(
                 id_hallazgo=f"H-{idx:02d}",
@@ -217,6 +233,16 @@ async def analizar_visual(
                 citas_legales=citas,
             )
         )
+
+    logger.info(
+        "Pipeline /api/analizar-visual origen=%s modelo=%s gemini=%.2fs rag=%.2fs total=%.2fs hallazgos=%d",
+        origen,
+        modelo_usado,
+        t_gemini,
+        t_rag,
+        time.perf_counter() - t_total_inicio,
+        len(hallazgos_enriquecidos),
+    )
 
     simulacion_sunafil = sunafil_service.calcular_exposicion_sunafil(
         tipo_empresa=perfil.tipo_empresa,
