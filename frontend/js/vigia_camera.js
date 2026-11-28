@@ -146,12 +146,52 @@ export class VigiaController {
     }
     this.stop();
     try {
+      const video = this.els.video;
       this.videoObjectUrl = URL.createObjectURL(file);
-      this.els.video.srcObject = null;
-      this.els.video.src = this.videoObjectUrl;
-      this.els.video.loop = true;
-      this.els.video.muted = true;
-      await this.els.video.play();
+      video.srcObject = null;
+      video.src = this.videoObjectUrl;
+      video.loop = true;
+      video.muted = true;
+
+      await new Promise((resolve, reject) => {
+        if (video.readyState >= 2) {
+          resolve();
+          return;
+        }
+        const onLoaded = () => {
+          cleanup();
+          resolve();
+        };
+        const onError = () => {
+          cleanup();
+          reject(new Error("No se pudo cargar el video."));
+        };
+        const cleanup = () => {
+          video.removeEventListener("loadeddata", onLoaded);
+          video.removeEventListener("error", onError);
+        };
+        video.addEventListener("loadeddata", onLoaded);
+        video.addEventListener("error", onError);
+      });
+
+      await video.play();
+      if (video.currentTime < 0.3 && Number.isFinite(video.duration) && video.duration > 0.6) {
+        await new Promise((resolve) => {
+          const onSeeked = () => {
+            video.removeEventListener("seeked", onSeeked);
+            resolve();
+          };
+          video.addEventListener("seeked", onSeeked);
+          video.currentTime = 0.5;
+          window.setTimeout(() => {
+            video.removeEventListener("seeked", onSeeked);
+            resolve();
+          }, 450);
+        });
+      } else {
+        await new Promise((resolve) => window.setTimeout(resolve, 400));
+      }
+
       this._onSourceReady();
     } catch {
       this.onError("No se pudo reproducir el video seleccionado. Prueba con MP4 o WebM.");
@@ -165,20 +205,19 @@ export class VigiaController {
     this.els.btnStop.classList.remove("is-hidden");
     this.els.btnNow.disabled = false;
     this._setStatus("idle", "VIGILANDO (sin cambios)");
-    this._rescheduleLoop();
     this._startSyncPolling();
-    // Analizar el primer instante de inmediato para dar feedback al usuario
-    window.setTimeout(() => {
-      if (this.isActive) {
-        this.analyzeFrame(true);
-      }
-    }, 500);
+    // Analizar el primer instante válido; el siguiente ciclo se encadena en finally
+    this.analyzeFrame(true);
   }
 
   stop() {
     this.isActive = false;
+    if (this.activeController) {
+      this.activeController.abort();
+      this.activeController = null;
+    }
     if (this.timerId !== null) {
-      window.clearInterval(this.timerId);
+      window.clearTimeout(this.timerId);
       this.timerId = null;
     }
     if (this.syncId !== null) {
@@ -206,14 +245,14 @@ export class VigiaController {
 
   _rescheduleLoop() {
     if (this.timerId !== null) {
-      window.clearInterval(this.timerId);
+      window.clearTimeout(this.timerId);
       this.timerId = null;
     }
-    if (!this.isActive) {
+    if (!this.isActive || this.inFlight) {
       return;
     }
     const seconds = Number(this.els.intervalSelect.value || 7);
-    this.timerId = window.setInterval(() => {
+    this.timerId = window.setTimeout(() => {
       if (this.isActive) {
         this.analyzeFrame(false);
       }
@@ -331,14 +370,22 @@ export class VigiaController {
     if (!this.isActive || this.inFlight) {
       return;
     }
-    if (this.els.video.readyState < 2 || !this.els.video.videoWidth) {
+    const video = this.els.video;
+    if (video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) {
+      this._rescheduleLoop();
       return;
     }
 
     if (!forceImmediate && !this._huboCambioSignificativo()) {
       this._setStatus("idle", "VIGILANDO (sin cambios)");
       this.els.quotaHint.textContent = "Escena sin cambios — ahorrando cuota";
+      this._rescheduleLoop();
       return;
+    }
+
+    if (this.timerId !== null) {
+      window.clearTimeout(this.timerId);
+      this.timerId = null;
     }
 
     this.inFlight = true;
@@ -347,6 +394,10 @@ export class VigiaController {
     this.els.quotaHint.textContent = forceImmediate
       ? "Analizando instante solicitado..."
       : "Cambio detectado en escena · revisando...";
+
+    const controller = new AbortController();
+    this.activeController = controller;
+    const timeoutId = window.setTimeout(() => controller.abort(), 22000);
 
     try {
       const { blob, dataUrl } = await this._capturarFrameJpeg();
@@ -359,24 +410,42 @@ export class VigiaController {
         tipo_empresa: perfil.tipo_empresa,
         tramo_trabajadores: perfil.tramo_trabajadores,
         origen: "vigia",
+        signal: controller.signal,
       });
 
+      if (!this.isActive) {
+        return;
+      }
       this.lastReporte = reporte;
       this.lastSnapshotUrl = dataUrl;
       this.els.btnVerPlan.disabled = false;
       this._procesarResultadoVigia(reporte);
     } catch (err) {
-      this._setStatus("blocked", "CÁMARA OBSTRUIDA / SIN LUZ O RED");
-      this.els.quotaHint.textContent = err.message || "Error temporal de red o servicio.";
+      if (this.isActive) {
+        this._setStatus("blocked", "CÁMARA OBSTRUIDA / SIN LUZ O RED");
+        this.els.quotaHint.textContent =
+          err?.message || "No se pudo completar la revisión. Reintentando en el siguiente ciclo.";
+      }
     } finally {
+      window.clearTimeout(timeoutId);
+      if (this.activeController === controller) {
+        this.activeController = null;
+      }
       this.inFlight = false;
       if (this.isActive) {
         this.els.btnNow.disabled = false;
+        this._rescheduleLoop();
       }
     }
   }
 
   _procesarResultadoVigia(reporte) {
+    const hora = new Date().toLocaleTimeString("es-PE", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+
     if (reporte.calidad_imagen === "INSUFICIENTE") {
       this.currentHallazgos = [];
       this._drawOverlay();
@@ -384,12 +453,17 @@ export class VigiaController {
       this.els.insuficienteBox.classList.remove("is-hidden");
       this.els.insuficienteMsg.textContent = reporte.mensaje_calidad;
       this._setStatus("blocked", "CÁMARA OBSTRUIDA / SIN LUZ O RED");
+      this.els.quotaHint.textContent = `Último análisis ${hora} · imagen insuficiente`;
       return;
     }
 
     this.els.insuficienteBox.classList.add("is-hidden");
     this.currentHallazgos = reporte.hallazgos || [];
     this._drawOverlay();
+    const nHallazgos = this.currentHallazgos.length;
+    this.els.quotaHint.textContent = `Último análisis ${hora} · ${nHallazgos} ${
+      nHallazgos === 1 ? "hallazgo" : "hallazgos"
+    }`;
 
     const leves = this.currentHallazgos.filter((h) => h.gravedad_sunafil === "LEVE");
     leves.forEach((h) => this._appendLog("LEVE", `${h.titulo}: ${h.accion_correctiva}`));

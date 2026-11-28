@@ -109,6 +109,7 @@ def analizar_imagen_sst(
     perfil: PerfilMYPE,
     contexto_mtpe: ResumenMTPE,
     model_name: str | None = None,
+    origen: str = "foto",
 ) -> tuple[RespuestaVisualGemini, str]:
     """Ejecuta el análisis visual multimodal con reintentos y fallback automático en RAM."""
     if not is_gemini_configured():
@@ -117,9 +118,11 @@ def analizar_imagen_sst(
         )
 
     _validar_imagen_en_ram(image_bytes)
+    es_vigia = origen == "vigia"
     modelo_principal = (model_name or GEMINI_MODEL).strip()
     modelos_candidatos: list[str] = [modelo_principal]
-    for fb in GEMINI_FALLBACK_MODELS:
+    fallbacks = GEMINI_FALLBACK_MODELS[:1] if es_vigia else GEMINI_FALLBACK_MODELS
+    for fb in fallbacks:
         if fb and fb not in modelos_candidatos:
             modelos_candidatos.append(fb)
 
@@ -178,7 +181,7 @@ def analizar_imagen_sst(
                         msg.splitlines()[0][:120],
                     )
                     if intento < intentos:
-                        time.sleep(1.5)
+                        time.sleep(1.0 if es_vigia else 1.5)
                         continue
                     break
                 raise GeminiServiceError(f"Error de API Gemini: {msg}") from exc

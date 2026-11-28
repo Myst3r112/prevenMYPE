@@ -166,6 +166,7 @@ async def analizar_visual(
             mime_type=mime_normalizado,
             perfil=perfil,
             contexto_mtpe=resumen_mtpe,
+            origen=origen,
         )
     except GeminiInvalidImageError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

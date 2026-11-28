@@ -125,6 +125,7 @@ export async function analizarVisual({
   tipo_empresa,
   tramo_trabajadores,
   origen = "foto",
+  signal = undefined,
 }) {
   const formData = new FormData();
   formData.append("imagen", imagenBlob, filename || "local.jpg");
@@ -139,13 +140,17 @@ export async function analizarVisual({
     resp = await fetch("/api/analizar-visual", {
       method: "POST",
       body: formData,
+      signal,
     });
-  } catch {
-    const err = new Error(
-      "No se pudo conectar con el servidor. Revisa tu conexión e intenta nuevamente."
+  } catch (err) {
+    const isAbort = err?.name === "AbortError";
+    const friendly = new Error(
+      isAbort
+        ? "El análisis tardó demasiado (más de 22 s). Intenta nuevamente."
+        : "No se pudo conectar con el servidor. Revisa tu conexión e intenta nuevamente."
     );
-    err.retryable = true;
-    throw err;
+    friendly.retryable = true;
+    throw friendly;
   }
 
   if (!resp.ok) {
