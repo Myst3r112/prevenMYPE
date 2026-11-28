@@ -1,0 +1,220 @@
+"""Aplicación FastAPI principal para el Corte 1 (Backend Núcleo) de PrevénMYPE."""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+
+from backend import mtpe_service, rag_service, sunafil_service
+from backend.config import (
+    AVISO_LIMITES_ESTANDAR,
+    COSTO_ORDER,
+    GEMINI_MODEL,
+    NOTA_METODOLOGICA_MTPE,
+    RUBROS_UI,
+    SEVERIDAD_ORDER,
+    TIPOS_EMPRESA,
+    TRAMOS_TRABAJADORES,
+    is_gemini_configured,
+)
+from backend.gemini_service import (
+    GeminiAuthError,
+    GeminiInvalidImageError,
+    GeminiNotConfiguredError,
+    GeminiQuotaError,
+    GeminiServiceError,
+    GeminiTimeoutError,
+    analizar_imagen_sst,
+)
+from backend.schemas import (
+    HallazgoEnriquecido,
+    PerfilMYPE,
+    ReporteAuditoria,
+    RubroUI,
+    TipoEmpresa,
+    TramoTrabajadores,
+)
+
+_MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB
+_ALLOWED_MIME_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Precarga datasets del MTPE, tabla SUNAFIL e índice RAG al iniciar el servidor."""
+    mtpe_service.inicializar_mtpe()
+    sunafil_service.inicializar_sunafil()
+    rag_service.inicializar_rag()
+    yield
+
+
+app = FastAPI(
+    title="PrevénMYPE API",
+    description="Backend Núcleo de prevención SST para MYPE del Perú (Corte 1).",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/api/health")
+def health_check() -> dict[str, object]:
+    """Verifica el estado de MTPE, tabla SUNAFIL, índice RAG y configuración Gemini."""
+    return {
+        "status": "ok",
+        "mtpe": mtpe_service.estado_servicio(),
+        "sunafil": sunafil_service.estado_servicio(),
+        "rag": rag_service.estado_servicio(),
+        "gemini": {
+            "api_key_configurada": is_gemini_configured(),
+            "modelo_configurado": GEMINI_MODEL,
+        },
+    }
+
+
+@app.get("/api/catalogos")
+def obtener_catalogos() -> dict[str, object]:
+    """Devuelve los 6 rubros amigables con sus 3 preguntas disparadoras, regiones reales y tramos."""
+    return {
+        "rubros": [
+            {
+                "codigo": cfg["codigo"],
+                "etiqueta": cfg["etiqueta"],
+                "descripcion_corta": cfg["descripcion_corta"],
+                "preguntas_disparadoras": cfg["preguntas_disparadoras"],
+            }
+            for cfg in RUBROS_UI.values()
+        ],
+        "regiones": mtpe_service.obtener_regiones_disponibles(),
+        "tipos_empresa": TIPOS_EMPRESA,
+        "tramos_trabajadores": TRAMOS_TRABAJADORES,
+        "umbral_legal_trabajadores": 20,
+    }
+
+
+@app.post("/api/analizar-visual", response_model=ReporteAuditoria)
+async def analizar_visual(
+    imagen: UploadFile = File(..., description="Fotografía del espacio de trabajo (solo RAM)."),
+    rubro_ui: RubroUI = Form(...),
+    region: str = Form("LIMA"),
+    tipo_empresa: TipoEmpresa = Form("micro_remype"),
+    tramo_trabajadores: TramoTrabajadores = Form("1-10"),
+) -> ReporteAuditoria:
+    """Pipeline completo: MTPE -> Gemini Vision (box_2d) -> Severidad/Costo -> RAG -> SUNAFIL -> Pre-IPERC."""
+    content_type = (imagen.content_type or "image/jpeg").lower().split(";")[0].strip()
+    if content_type not in _ALLOWED_MIME_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="Formato de imagen no soportado. Usa JPG, PNG o WEBP.",
+        )
+
+    image_bytes = await imagen.read()
+    if not image_bytes:
+        raise HTTPException(status_code=400, detail="El archivo de imagen está vacío.")
+    if len(image_bytes) > _MAX_IMAGE_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="La imagen supera el límite de 10 MB para procesamiento en memoria.",
+        )
+
+    mime_normalizado = "image/jpeg" if content_type == "image/jpg" else content_type
+    perfil = PerfilMYPE(
+        rubro_ui=rubro_ui,
+        region=region.strip() or "LIMA",
+        tipo_empresa=tipo_empresa,
+        tramo_trabajadores=tramo_trabajadores,
+    )
+
+    resumen_mtpe = mtpe_service.consultar_siniestralidad_mtpe(perfil.rubro_ui, perfil.region)
+
+    try:
+        respuesta_gemini, modelo_usado = analizar_imagen_sst(
+            image_bytes=image_bytes,
+            mime_type=mime_normalizado,
+            perfil=perfil,
+            contexto_mtpe=resumen_mtpe,
+        )
+    except GeminiInvalidImageError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except GeminiNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except GeminiAuthError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    except GeminiQuotaError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except GeminiTimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except GeminiServiceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    # Regla HCI: orden estricto Severidad (MUY_GRAVE > GRAVE > LEVE) -> Costo (CERO -> INVERSION)
+    hallazgos_crudos = (
+        []
+        if respuesta_gemini.calidad_imagen == "INSUFICIENTE"
+        else sorted(
+            respuesta_gemini.hallazgos,
+            key=lambda h: (
+                SEVERIDAD_ORDER.get(h.gravedad_sunafil, 99),
+                COSTO_ORDER.get(h.costo_estimado_tier, 99),
+            ),
+        )
+    )
+
+    hallazgos_enriquecidos: list[HallazgoEnriquecido] = []
+    for idx, h in enumerate(hallazgos_crudos, start=1):
+        citas = rag_service.buscar_normativa(
+            query=f"{h.titulo}. {h.descripcion_simple} {h.accion_correctiva}",
+            top_k=2,
+            categoria_sst=h.categoria_sst,
+        )
+        hallazgos_enriquecidos.append(
+            HallazgoEnriquecido(
+                id_hallazgo=f"H-{idx:02d}",
+                orden_prioridad=idx,
+                titulo=h.titulo,
+                descripcion_simple=h.descripcion_simple,
+                accion_correctiva=h.accion_correctiva,
+                categoria_sst=h.categoria_sst,
+                gravedad_sunafil=h.gravedad_sunafil,
+                costo_estimado_tier=h.costo_estimado_tier,
+                tipo_evidencia=h.tipo_evidencia,
+                nivel_certeza=h.nivel_certeza,
+                box_2d=None if respuesta_gemini.calidad_imagen == "INSUFICIENTE" else h.box_2d,
+                citas_legales=citas,
+            )
+        )
+
+    simulacion_sunafil = sunafil_service.calcular_exposicion_sunafil(
+        tipo_empresa=perfil.tipo_empresa,
+        tramo_trabajadores=perfil.tramo_trabajadores,
+        gravedades=[h.gravedad_sunafil for h in hallazgos_enriquecidos],
+    )
+    obligaciones_mype, pre_iperc = sunafil_service.generar_paquete_mype(
+        tipo_empresa=perfil.tipo_empresa,
+        tramo_trabajadores=perfil.tramo_trabajadores,
+        hallazgos=hallazgos_enriquecidos,
+    )
+
+    return ReporteAuditoria(
+        perfil=perfil,
+        calidad_imagen=respuesta_gemini.calidad_imagen,
+        mensaje_calidad=respuesta_gemini.mensaje_calidad,
+        resumen_espacio=respuesta_gemini.resumen_espacio,
+        hallazgos=hallazgos_enriquecidos,
+        resumen_mtpe=resumen_mtpe,
+        simulacion_sunafil=simulacion_sunafil,
+        obligaciones_mype=obligaciones_mype,
+        pre_iperc=pre_iperc,
+        aviso_limites=AVISO_LIMITES_ESTANDAR,
+        nota_metodologica_mtpe=NOTA_METODOLOGICA_MTPE,
+        modelo_usado=modelo_usado,
+    )

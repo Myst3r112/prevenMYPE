@@ -1,0 +1,9 @@
+.tmp.driveupload/
+.tmp.drivedownload/
+.env
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+*.tmp
+.pytest_cache/
