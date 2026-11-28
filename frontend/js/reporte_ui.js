@@ -163,7 +163,7 @@ export function renderHallazgos(container, countBadge, hallazgos, dismissedSet, 
           </details>
           <div class="hallazgo-actions no-print">
             ${
-              h.box_2d
+              Array.isArray(h.box_2d) && h.box_2d.length === 4
                 ? `<button type="button" class="btn btn-outline btn-sm" data-focus-id="${esc(h.id_hallazgo)}">
                      Ubicar en foto
                    </button>`

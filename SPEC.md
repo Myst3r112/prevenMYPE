@@ -70,14 +70,22 @@
 
 ## 4. Arquitectura por Cortes Verticales
 
-### Corte 1 — Backend Núcleo Modular (actual)
-- `backend/config.py`: configuración, rutas, `UIT_2026 = 5500`, los 6 rubros UI y sus 3 preguntas disparadoras.
-- `backend/schemas.py`: contratos Pydantic v2 estrictos (`PerfilMYPE`, `HallazgoGemini`, `HallazgoEnriquecido`, `CitaLegal`, `ResumenMTPE`, `SimulacionSunafil`, `ObligacionesMYPE`, `FilaPreIPERC`, `ReporteAuditoria`).
+### Corte 1 — Backend Núcleo Modular [Completado]
+- `backend/config.py`: configuración, rutas, `UIT_2026 = 5500`, los 6 rubros UI, sus 3 preguntas disparadoras y rotación multi-clave.
+- `backend/schemas.py`: contratos Pydantic v2 estrictos (`PerfilMYPE`, `HallazgoGemini`, `HallazgoEnriquecido`, `CitaLegal`, `ResumenMTPE`, `SimulacionSunafil`, `ObligacionesMYPE`, `FilaPreIPERC`, `ReporteAuditoria`, `AlertaVigia`, `SolicitudEntrevistaEvaluar`).
 - `backend/mtpe_service.py`: consulta en memoria sobre los CSV limpios del MTPE usando las columnas reales (`ACTIVIDAD_ECONÓMICA`, `REGIÓN`, `V_DESFORMA`, `V_DESAGENTE`, `TIPO_DE_ENFERMEDAD`).
 - `backend/sunafil_service.py`: cálculo 100% determinista de exposición en UIT/Soles, reducción al 30%, umbral de 20 trabajadores, registros MYPE y Pre-IPERC.
-- `backend/rag_service.py`: recuperación legal verificada sobre `data/legal/base_normativa_sst.json` + `data/rag/rag_index_sst.npz` con fallback determinista.
-- `backend/prompts.py` y `backend/gemini_service.py`: análisis multimodal con `google-genai` y Structured Outputs en RAM.
-- `backend/main.py`: FastAPI con `GET /api/health`, `GET /api/catalogos` y `POST /api/analizar-visual`.
+- `backend/rag_service.py`: recuperación legal verificada en lote sobre `data/legal/base_normativa_sst.json` + `data/rag/rag_index_sst.npz` con fallback determinista.
+- `backend/prompts.py` y `backend/gemini_service.py`: análisis multimodal (imagen, audio y entrevista) con `google-genai` y Structured Outputs en RAM.
+- `backend/main.py`: FastAPI con `GET /api/health`, `GET /api/catalogos`, `POST /api/analizar-visual`, `POST /api/analizar-voz`, `GET /api/entrevista-mtpe/preguntas`, `POST /api/entrevista-mtpe/evaluar` y endpoints de alertas.
 
-### Corte 2 — Frontend y Carriles Complementarios (pendiente)
-- Interfaz web accesible (contraste >= 4.5:1), visualización `box_2d`, Modo Vigía Continuo, `/supervisor` y carriles de Audio Guiado y Entrevista MTPE.
+### Corte 2 — Frontend Móvil HCI [Completado]
+- Interfaz móvil-first accesible (contraste >= 4.5:1, botones >= 48 px, barra sticky inferior), compresión en navegador (`<canvas>`), visor interactivo `box_2d`, lenguaje cotidiano peruano y exportación Pre-IPERC (PDF/impresión y CSV UTF-8 BOM).
+
+### Corte 3A — Modo Vigía Continuo y Espejo `/supervisor` [Completado]
+- `backend/alerts_store.py`: almacén efímero en RAM (máx. 20 alertas, Zero-PII).
+- `frontend/js/vigia_camera.js`: cámara en vivo o video de prueba en bucle, compuerta `64×64 px`, candado *in-flight*, freno automático ante `429`, overlay en tiempo real y alertas habladas/sonoras escalonadas.
+- `frontend/supervisor.html` y `frontend/js/supervisor.js`: vista espejo móvil sincronizada cada 3 s con vibración, voz y captura con `box_2d`.
+
+### Corte 3B — Carriles Inclusivos (Voz Guiada + Entrevista MTPE) [Completado]
+- `frontend/js/inclusivo_ui.js`: grabación de nota de voz (`MediaRecorder` máx. 35 s) o subida de audio + foto opcional, y entrevista rápida MTPE de 5 preguntas con botones de 1 toque.

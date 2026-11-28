@@ -83,8 +83,8 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="PrevénMYPE API",
-    description="Backend Núcleo de prevención SST para MYPE del Perú (Corte 1).",
-    version="0.1.0",
+    description="PrevénMYPE — Asistente multimodal de prevención SST para MYPE del Perú (Modo Vigía, Espejo /supervisor y Carriles Inclusivos).",
+    version="1.0.0",
     lifespan=lifespan,
 )
 

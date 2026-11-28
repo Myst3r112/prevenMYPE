@@ -1,5 +1,5 @@
 /**
- * Orquestador principal de la interfaz móvil HCI de PrevénMYPE (Corte 2).
+ * Orquestador principal de la interfaz móvil HCI de PrevénMYPE (MVP v1.0 — Cortes 1–3B).
  */
 
 import { analizarVisual, comprimirImagen, obtenerCatalogos } from "/static/js/api_client.js";
@@ -15,12 +15,12 @@ import { InclusivoController } from "/static/js/inclusivo_ui.js";
 import { VigiaController } from "/static/js/vigia_camera.js";
 
 const ICONOS_RUBRO = {
-  taller_mecanico: "🔧",
-  carpinteria: "🪚",
-  cocina_restaurante: "🍳",
-  bodega_almacen: "📦",
-  construccion: "🏗️",
-  otro: "🏪",
+  taller_mecanico: "\u{1F527}",
+  carpinteria: "\u{1FA9A}",
+  cocina_restaurante: "\u{1F373}",
+  bodega_almacen: "\u{1F4E6}",
+  construccion: "\u{1F3D7}\uFE0F",
+  otro: "\u{1F3EA}",
 };
 
 const state = {
@@ -218,7 +218,7 @@ function renderCatalogos(catalogos) {
         (r, idx) => `
         <label class="rubro-card ${idx === 0 ? "is-selected" : ""}">
           <input type="radio" name="rubro_ui" value="${r.codigo}" ${idx === 0 ? "checked" : ""}>
-          <span class="rubro-icon" aria-hidden="true">${ICONOS_RUBRO[r.codigo] || "🏪"}</span>
+          <span class="rubro-icon" aria-hidden="true">${ICONOS_RUBRO[r.codigo] || "\u{1F3EA}"}</span>
           <span>
             <span class="rubro-title">${r.etiqueta}</span>
             <span class="rubro-desc">${r.descripcion_corta}</span>

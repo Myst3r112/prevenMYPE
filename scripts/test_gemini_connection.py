@@ -19,6 +19,7 @@ from backend.config import get_gemini_api_keys  # noqa: E402
 
 MODELOS_A_PROBAR = [
     "gemini-4-hydrogen",
+    "gemini-4-neon",
     "gemini-3.7-flash",
     "gemini-3.6-flash",
     "gemini-4-argon",
