@@ -231,7 +231,7 @@ export class InclusivoController {
     this.els.audioPlayer.src = this.audioUrl;
     this.els.audioPlayer.classList.remove("is-hidden");
     const kb = Math.max(1, Math.round(blob.size / 1024));
-    this.els.fileMeta.textContent = `Audio listo (${kb} KB) · se procesa solo en RAM.`;
+    this.els.fileMeta.textContent = `Audio listo (${kb} KB) · se revisa al instante y se borra al terminar.`;
     this._notifyState();
   }
 

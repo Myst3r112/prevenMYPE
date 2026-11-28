@@ -12,11 +12,117 @@ const TOOL_LABELS = {
   herramienta_obligaciones_mype: "Obligaciones MYPE",
 };
 
-const QUICK_CHIPS = [
-  "¿Qué debo corregir hoy sin gastar dinero?",
-  "¿Me corresponde Comité o Supervisor SST?",
-  "¿Cuánto ahorro si subsano a tiempo?",
-];
+const QUICK_CHIPS_BY_ROLE = {
+  dueno_mype: [
+    "¿Qué debo corregir hoy sin gastar dinero?",
+    "¿Me corresponde Comité o Supervisor SST?",
+    "¿Cuánto ahorro si subsano a tiempo?",
+  ],
+  supervisor_sst: [
+    "Resúmeme los hallazgos críticos para dejarle al dueño",
+    "¿Qué artículos exactos sustentan las alertas de hoy?",
+    "¿Qué obligaciones aplican a este local según su tamaño?",
+  ],
+};
+
+function escaparHtml(valor) {
+  return String(valor ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function aplicarFormatoInline(lineaEscapada) {
+  let out = lineaEscapada;
+  // 1. Código inline `texto`
+  out = out.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  // 2. Negrita + cursiva ***texto***
+  out = out.replace(/\*\*\*([^*\n]+?)\*\*\*/g, "<strong><em>$1</em></strong>");
+  // 3. Negrita **texto** o __texto__
+  out = out.replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/__([^_\n]+?)__/g, "<strong>$1</strong>");
+  // 4. Cursiva *texto* sin capturar asteriscos sueltos
+  out = out.replace(/(^|[^*])\*([^*\n]+?)\*(?!\*)/g, "$1<em>$2</em>");
+  return out;
+}
+
+/**
+ * Convierte Markdown básico de forma segura:
+ * 1) Escapa HTML para evitar XSS,
+ * 2) Agrupa listas (- / * y numeradas 1. 2.),
+ * 3) Agrupa párrafos y saltos simples,
+ * 4) Aplica formato inline (code, bold+italic, bold, italic).
+ */
+export function renderMarkdownSeguro(texto) {
+  const normalizado = escaparHtml(texto).replace(/\r\n?/g, "\n").trim();
+  if (!normalizado) {
+    return "";
+  }
+
+  const lineas = normalizado.split("\n");
+  const bloques = [];
+  let parrafoActual = [];
+  let listaTipo = null; // "ul" | "ol" | null
+  let listaItems = [];
+
+  const cerrarParrafo = () => {
+    if (parrafoActual.length > 0) {
+      bloques.push(`<p>${parrafoActual.map(aplicarFormatoInline).join("<br>")}</p>`);
+      parrafoActual = [];
+    }
+  };
+
+  const cerrarLista = () => {
+    if (listaTipo && listaItems.length > 0) {
+      const itemsHtml = listaItems
+        .map((item) => `<li>${aplicarFormatoInline(item)}</li>`)
+        .join("");
+      bloques.push(`<${listaTipo}>${itemsHtml}</${listaTipo}>`);
+    }
+    listaTipo = null;
+    listaItems = [];
+  };
+
+  for (const rawLine of lineas) {
+    const line = rawLine.trim();
+    if (!line) {
+      cerrarParrafo();
+      cerrarLista();
+      continue;
+    }
+
+    const matchUl = line.match(/^[-*]\s+(.+)$/);
+    if (matchUl) {
+      cerrarParrafo();
+      if (listaTipo !== "ul") {
+        cerrarLista();
+        listaTipo = "ul";
+      }
+      listaItems.push(matchUl[1]);
+      continue;
+    }
+
+    const matchOl = line.match(/^\d+\.\s+(.+)$/);
+    if (matchOl) {
+      cerrarParrafo();
+      if (listaTipo !== "ol") {
+        cerrarLista();
+        listaTipo = "ol";
+      }
+      listaItems.push(matchOl[1]);
+      continue;
+    }
+
+    cerrarLista();
+    parrafoActual.push(line);
+  }
+
+  cerrarParrafo();
+  cerrarLista();
+  return bloques.join("");
+}
 
 export class AgenteChatController {
   constructor(els, getPerfil, getRubroEtiqueta, getContextoHallazgos) {
@@ -83,9 +189,18 @@ export class AgenteChatController {
     if (!this.els.quickChips) {
       return;
     }
-    this.els.quickChips.innerHTML = QUICK_CHIPS.map(
+    const rol = this.getPerfil?.()?.rol_usuario === "supervisor_sst" ? "supervisor_sst" : "dueno_mype";
+    const chips = QUICK_CHIPS_BY_ROLE[rol] || QUICK_CHIPS_BY_ROLE.dueno_mype;
+    this.els.quickChips.innerHTML = chips.map(
       (q) => `<button type="button" class="agente-chip" data-agente-q="${this._esc(q)}">${this._esc(q)}</button>`
     ).join("");
+  }
+
+  syncRole() {
+    this._renderQuickChips();
+    if (this.messages.length > 0) {
+      this.ensureBriefing(true);
+    }
   }
 
   _bindEvents() {
@@ -287,48 +402,56 @@ export class AgenteChatController {
     if (!this.els.messagesList) {
       return;
     }
-    this.els.messagesList.innerHTML = this.messages
-      .map((m) => {
-        const cls = m.rol === "usuario" ? "msg-user" : m.isError ? "msg-agent msg-error" : "msg-agent";
-        const toolsHtml =
-          m.herramientas && m.herramientas.length > 0
-            ? `<div class="agente-tools-row">${m.herramientas
-                .map((t) => `<span class="agente-tool-tag">${this._esc(t)}</span>`)
-                .join("")}</div>`
-            : "";
-        const citasHtml =
-          m.citas && m.citas.length > 0
-            ? `<div class="agente-citas-row">${m.citas
-                .slice(0, 2)
-                .map(
-                  (c) =>
-                    `<span class="agente-cita-pill">${this._esc(c.norma)} (${this._esc(c.articulo)})</span>`
-                )
-                .join("")}</div>`
-            : "";
-        return `
-          <div class="agente-msg ${cls}">
-            <div class="agente-msg-body">${this._formatText(m.texto)}</div>
-            ${toolsHtml}
-            ${citasHtml}
-          </div>
-        `;
-      })
-      .join("");
+    this.els.messagesList.innerHTML = "";
+    for (const m of this.messages) {
+      const msgEl = document.createElement("div");
+      const cls =
+        m.rol === "usuario"
+          ? "msg-user"
+          : m.isError
+          ? "msg-agent msg-error"
+          : "msg-agent";
+      msgEl.className = `agente-msg ${cls}`;
+
+      const bodyEl = document.createElement("div");
+      bodyEl.className = "agente-msg-body";
+      if (m.rol === "usuario") {
+        bodyEl.textContent = String(m.texto ?? "");
+      } else {
+        bodyEl.innerHTML = renderMarkdownSeguro(m.texto);
+      }
+      msgEl.appendChild(bodyEl);
+
+      if (m.herramientas && m.herramientas.length > 0) {
+        const toolsRow = document.createElement("div");
+        toolsRow.className = "agente-tools-row";
+        for (const t of m.herramientas) {
+          const span = document.createElement("span");
+          span.className = "agente-tool-tag";
+          span.textContent = String(t);
+          toolsRow.appendChild(span);
+        }
+        msgEl.appendChild(toolsRow);
+      }
+
+      if (m.citas && m.citas.length > 0) {
+        const citasRow = document.createElement("div");
+        citasRow.className = "agente-citas-row";
+        for (const c of m.citas.slice(0, 2)) {
+          const span = document.createElement("span");
+          span.className = "agente-cita-pill";
+          span.textContent = `${c.norma} (${c.articulo})`;
+          citasRow.appendChild(span);
+        }
+        msgEl.appendChild(citasRow);
+      }
+
+      this.els.messagesList.appendChild(msgEl);
+    }
     this.els.messagesList.scrollTop = this.els.messagesList.scrollHeight;
   }
 
-  _formatText(text) {
-    return this._esc(text)
-      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-      .replaceAll("\n", "<br>");
-  }
-
   _esc(val) {
-    return String(val ?? "")
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;");
+    return escaparHtml(val);
   }
 }

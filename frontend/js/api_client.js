@@ -208,7 +208,7 @@ export async function limpiarAlertas() {
     headers: { Accept: "application/json" },
   });
   if (!resp.ok) {
-    throw new Error("No se pudo limpiar el historial en RAM.");
+    throw new Error("No se pudieron limpiar las alertas de esta sesión.");
   }
   return resp.json();
 }

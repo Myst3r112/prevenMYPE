@@ -12,7 +12,6 @@ import {
   renderResumenImpacto,
 } from "/static/js/reporte_ui.js";
 import { AgenteChatController } from "/static/js/agente_chat.js";
-import { InclusivoController } from "/static/js/inclusivo_ui.js";
 import { VigiaController } from "/static/js/vigia_camera.js";
 
 const ICONOS_RUBRO = {
@@ -42,7 +41,6 @@ const state = {
   evAudioSeconds: 0,
   reporteEsVideo: false,
   vigiaSnapshotUrl: null,
-  inclusivoSnapshotUrl: null,
   catalogosRubros: [],
   reporte: null,
   dismissedIds: new Set(),
@@ -53,7 +51,6 @@ const state = {
 
 let overlay = null;
 let vigia = null;
-let inclusivo = null;
 let agenteChat = null;
 let loadingTimer = null;
 let lastRetryAction = null;
@@ -61,9 +58,13 @@ let lastRetryAction = null;
 const els = {
   stepperItems: document.querySelectorAll(".step-item"),
   stepPanels: document.querySelectorAll(".step-panel"),
+  headerBrandSub: document.getElementById("header-brand-sub"),
+  headerRolePill: document.getElementById("header-role-pill"),
   rolUsuarioGroup: document.getElementById("rol-usuario-group"),
   step2RolBadge: document.getElementById("step2-rol-badge"),
   step3RolBadge: document.getElementById("step3-rol-badge"),
+  step2RolStrip: document.getElementById("step2-rol-strip"),
+  step3RolStrip: document.getElementById("step3-rol-strip"),
   rubrosGrid: document.getElementById("rubros-grid"),
   regionSelect: document.getElementById("region-select"),
   tipoEmpresaGroup: document.getElementById("tipo-empresa-group"),
@@ -71,7 +72,6 @@ const els = {
   modeTabs: document.querySelectorAll("[data-mode-tab]"),
   panelVigia: document.getElementById("panel-vigia"),
   panelFoto: document.getElementById("panel-foto"),
-  panelInclusivo: document.getElementById("panel-inclusivo"),
   fotoInput: document.getElementById("foto-input"),
   fotoMeta: document.getElementById("foto-meta"),
   previewWrapper: document.getElementById("preview-wrapper"),
@@ -192,9 +192,6 @@ function actualizarStickyFooter() {
       const ch = vigia?.getFocusedChannel();
       els.stickyPrimary.textContent = "Analizar instante ahora";
       els.stickyPrimary.disabled = !ch?.isActive || ch?.inFlight;
-    } else if (state.activeModeTab === "inclusivo") {
-      els.stickyPrimary.textContent = inclusivo?.getPrimaryButtonLabel() || "Analizar ahora";
-      els.stickyPrimary.disabled = !inclusivo?.canSubmitActive();
     } else {
       const tieneEvidencia = Boolean(state.fotoComprimida || state.evidenciaVideo);
       els.stickyPrimary.textContent = state.isLoading
@@ -213,18 +210,15 @@ function actualizarStickyFooter() {
 }
 
 function cambiarPestanaModo(tab) {
-  state.activeModeTab = tab;
+  const modo = tab === "foto" ? "foto" : "vigia";
+  state.activeModeTab = modo;
   els.modeTabs.forEach((btn) => {
-    const active = btn.dataset.modeTab === tab;
+    const active = btn.dataset.modeTab === modo;
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-selected", active ? "true" : "false");
   });
-  els.panelVigia.classList.toggle("is-hidden", tab !== "vigia");
-  els.panelFoto.classList.toggle("is-hidden", tab !== "foto");
-  els.panelInclusivo.classList.toggle("is-hidden", tab !== "inclusivo");
-  if (tab === "inclusivo") {
-    inclusivo?.syncPerfil();
-  }
+  els.panelVigia.classList.toggle("is-hidden", modo !== "vigia");
+  els.panelFoto.classList.toggle("is-hidden", modo !== "foto");
   actualizarStickyFooter();
   actualizarDockSegundoPlano();
 }
@@ -342,8 +336,6 @@ async function mostrarResultados(reporte, esVideo = false) {
       ? null
       : state.activeModeTab === "vigia"
       ? state.vigiaSnapshotUrl
-      : state.activeModeTab === "inclusivo"
-      ? state.inclusivoSnapshotUrl
       : state.fotoComprimida?.previewUrl;
 
   const mostrarVisor = !esInsuficiente && Boolean(videoUrl || imagenUrl);
@@ -387,8 +379,31 @@ async function mostrarResultados(reporte, esVideo = false) {
 
 function actualizarBadgeRol() {
   const esSup = state.rol_usuario === "supervisor_sst";
+  document.body.dataset.role = state.rol_usuario;
+
+  if (els.headerBrandSub) {
+    els.headerBrandSub.textContent = esSup
+      ? "Copiloto de inspección en campo · Menos carga de reporte"
+      : "Tu Agente Prevencionista · Guía práctica para tu local";
+  }
+  if (els.headerRolePill) {
+    els.headerRolePill.textContent = esSup ? "Modo Supervisor en visita" : "Modo Dueño";
+  }
+
+  const textoFranja = esSup
+    ? "Enfoque Visita SST: valida hallazgos en 1 toque, consulta la ley al instante y exporta el Pre-IPERC para entregar al local."
+    : "Enfoque Dueño: alertas claras sin tecnicismos, empezando por correcciones de S/ 0.";
+
+  if (els.step2RolStrip) {
+    els.step2RolStrip.textContent = textoFranja;
+  }
+  if (els.step3RolStrip) {
+    els.step3RolStrip.textContent = textoFranja;
+  }
+
   els.step2RolBadge?.classList.toggle("is-hidden", !esSup);
   els.step3RolBadge?.classList.toggle("is-hidden", !esSup);
+  agenteChat?.syncRole();
 }
 
 function setEvidenciaAudio(blob, filename) {
@@ -523,7 +538,7 @@ async function manejarSeleccionFoto(event) {
     els.fotoMeta.textContent = `Video listo (${mb} MB) · cargando duración...`;
     els.evidenciaVideoPreview.onloadedmetadata = () => {
       const dur = Math.round(els.evidenciaVideoPreview.duration || 0);
-      els.fotoMeta.textContent = `Video listo (${mb} MB · ${dur} s) · se procesa solo en RAM.`;
+      els.fotoMeta.textContent = `Video listo (${mb} MB · ${dur} s) · se revisa al instante y se borra al terminar.`;
     };
     actualizarStickyFooter();
     return;
@@ -619,13 +634,11 @@ function enlazarEventos() {
     if (e.target.name === "rubro_ui") {
       state.rubro_ui = e.target.value;
       marcarRadioVisual(els.rubrosGrid, ".rubro-card");
-      inclusivo?.syncPerfil();
     }
   });
 
   els.regionSelect.addEventListener("change", () => {
     state.region = els.regionSelect.value;
-    inclusivo?.syncPerfil();
   });
 
   els.tipoEmpresaGroup.addEventListener("change", (e) => {
@@ -673,8 +686,6 @@ function enlazarEventos() {
     } else if (state.currentStep === 2) {
       if (state.activeModeTab === "vigia") {
         vigia?.analyzeFocusedNow();
-      } else if (state.activeModeTab === "inclusivo") {
-        inclusivo?.submitActive();
       } else {
         ejecutarAnalisis();
       }
@@ -816,56 +827,6 @@ async function init() {
     actualizarDockSegundoPlano();
   });
 
-  inclusivo = new InclusivoController(
-    {
-      btnSubVoz: document.getElementById("btn-sub-voz"),
-      btnSubEntrevista: document.getElementById("btn-sub-entrevista"),
-      btnIrEntrevista: document.getElementById("btn-ir-entrevista"),
-      subVozPanel: document.getElementById("inclusivo-sub-voz"),
-      subEntrevistaPanel: document.getElementById("inclusivo-sub-entrevista"),
-      vozGuiaList: document.getElementById("voz-preguntas-guia"),
-      btnRecord: document.getElementById("btn-voz-record"),
-      btnStop: document.getElementById("btn-voz-stop"),
-      timer: document.getElementById("voz-timer"),
-      fileInput: document.getElementById("voz-file-input"),
-      fileMeta: document.getElementById("voz-file-meta"),
-      audioPlayer: document.getElementById("voz-audio-player"),
-      btnAnalizarAudio: document.getElementById("btn-voz-analizar"),
-      entrevistaList: document.getElementById("entrevista-preguntas-list"),
-      btnRefrescarEntrevista: document.getElementById("btn-entrevista-refrescar"),
-      btnEvaluarEntrevista: document.getElementById("btn-entrevista-evaluar"),
-      loadingBox: document.getElementById("inclusivo-loading"),
-    },
-    () => ({
-      rubro_ui: state.rubro_ui,
-      region: state.region,
-      tipo_empresa: state.tipo_empresa,
-      tramo_trabajadores: state.tramo_trabajadores,
-      rol_usuario: state.rol_usuario,
-    }),
-    () => {
-      const found = state.catalogosRubros.find((r) => r.codigo === state.rubro_ui);
-      return found?.preguntas_disparadoras || [];
-    },
-    async (reporte, optionalImageUrl) => {
-      state.inclusivoSnapshotUrl = optionalImageUrl || null;
-      await mostrarResultados(reporte);
-    },
-    (msg, retryFn) => mostrarError(msg, retryFn),
-    actualizarStickyFooter,
-    () => {
-      const titles = [];
-      for (const ch of vigia?.channels || []) {
-        for (const h of ch.currentHallazgos || []) {
-          if (h?.titulo) {
-            titles.push(h.titulo);
-          }
-        }
-      }
-      return titles;
-    }
-  );
-
   agenteChat = new AgenteChatController(
     {
       fab: document.getElementById("btn-agente-fab"),
@@ -907,10 +868,10 @@ async function init() {
   );
 
   enlazarEventos();
+  actualizarBadgeRol();
   actualizarStickyFooter();
   agenteChat.setAvailable(false);
   await cargarCatalogosIniciales();
-  inclusivo.syncPerfil();
 }
 
 init();

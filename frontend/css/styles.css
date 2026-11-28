@@ -46,6 +46,7 @@ body {
   background: var(--bg-page);
   line-height: 1.5;
   padding-bottom: 92px;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 .sr-only {
@@ -77,6 +78,7 @@ body {
   color: #ffffff;
   padding: 16px 0;
   box-shadow: 0 2px 12px rgba(11, 37, 69, 0.22);
+  transition: background 0.25s ease, box-shadow 0.25s ease;
 }
 
 .header-inner {
@@ -396,9 +398,9 @@ body {
   margin-bottom: 16px;
 }
 
-@media (min-width: 680px) {
+@media (min-width: 600px) {
   .mode-tabs {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 
@@ -1796,6 +1798,54 @@ a:focus-visible {
   border-bottom-left-radius: 4px;
 }
 
+.agente-msg.msg-agent .agente-msg-body {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.agente-msg.msg-agent .agente-msg-body p {
+  margin: 0 0 8px;
+}
+
+.agente-msg.msg-agent .agente-msg-body p:last-child,
+.agente-msg.msg-agent .agente-msg-body ul:last-child,
+.agente-msg.msg-agent .agente-msg-body ol:last-child {
+  margin-bottom: 0;
+}
+
+.agente-msg.msg-agent .agente-msg-body ul,
+.agente-msg.msg-agent .agente-msg-body ol {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+.agente-msg.msg-agent .agente-msg-body li + li {
+  margin-top: 3px;
+}
+
+.agente-msg.msg-agent .agente-msg-body strong {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.agente-msg.msg-agent .agente-msg-body em {
+  font-style: italic;
+}
+
+.agente-msg.msg-agent .agente-msg-body code {
+  background: #e2e8f0;
+  color: #0f172a;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.85em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.agente-msg.msg-user .agente-msg-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .agente-msg.msg-error {
   border-color: var(--sev-muy-grave-bg);
   background: var(--sev-muy-grave-soft);
@@ -1938,6 +1988,126 @@ a:focus-visible {
 
 .ev-audio-card {
   margin-top: 12px;
+}
+
+/* Badges de perfil en header y franja contextual Dueño vs Supervisor */
+.header-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.badge-role-pill {
+  background: #dbeafe;
+  color: #0b2545;
+  border: 1px solid #93c5fd;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+
+.rol-context-strip {
+  margin: 10px 0 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-left: 5px solid var(--primary);
+  color: #0b2545;
+  font-size: 0.9rem;
+  font-weight: 600;
+  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+}
+
+.btn,
+.option-card,
+.rubro-card,
+.chip-card,
+.step-btn,
+.agente-fab,
+.agente-drawer-header {
+  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+}
+
+/* Tema Supervisor en visita (Verde Petróleo / Inspección Técnica · WCAG AA >= 4.5:1) */
+body[data-role="supervisor_sst"] {
+  --bg-page: #eef6f5;
+  --primary: #0f5c57;
+  --primary-hover: #0a423e;
+}
+
+body[data-role="supervisor_sst"] .app-header {
+  background: linear-gradient(135deg, #092c2d 0%, #0f5c57 100%);
+  box-shadow: 0 2px 12px rgba(9, 44, 45, 0.26);
+}
+
+body[data-role="supervisor_sst"] .badge-zero-pii {
+  background: #092c2d;
+  border-color: #6ee7b7;
+}
+
+body[data-role="supervisor_sst"] .badge-role-pill {
+  background: #fef3c7;
+  color: #092c2d;
+  border-color: #f59e0b;
+}
+
+body[data-role="supervisor_sst"] .option-card.is-selected,
+body[data-role="supervisor_sst"] .rubro-card.is-selected,
+body[data-role="supervisor_sst"] .chip-card.is-selected,
+body[data-role="supervisor_sst"] .mode-tab.is-active,
+body[data-role="supervisor_sst"] .vigia-chip.is-active,
+body[data-role="supervisor_sst"] .step-item.is-active .step-btn {
+  background: #e6f4f1;
+  border-color: #0f5c57;
+  color: #092c2d;
+}
+
+body[data-role="supervisor_sst"] .rol-context-strip,
+body[data-role="supervisor_sst"] .vigia-agent-bar {
+  background: #e6f4f1;
+  border-color: #99f6e4;
+  border-left-color: #0f5c57;
+  color: #092c2d;
+}
+
+body[data-role="supervisor_sst"] .rol-badge-context,
+body[data-role="supervisor_sst"] .agente-fab,
+body[data-role="supervisor_sst"] .agente-tool-tag {
+  background: #092c2d;
+}
+
+body[data-role="supervisor_sst"] .agente-fab:hover,
+body[data-role="supervisor_sst"] .agente-fab:focus-visible {
+  background: #0f5c57;
+  outline-color: #5eead4;
+}
+
+body[data-role="supervisor_sst"] .agente-drawer-header {
+  background: linear-gradient(135deg, #092c2d 0%, #0f5c57 100%);
+}
+
+body[data-role="supervisor_sst"] .agente-msg.msg-user {
+  background: #0f5c57;
+}
+
+body[data-role="supervisor_sst"] .agente-chip {
+  border-color: #0f5c57;
+  background: #e6f4f1;
+  color: #092c2d;
+}
+
+body[data-role="supervisor_sst"] .agente-chip:hover {
+  background: #0f5c57;
+  color: #ffffff;
+}
+
+body[data-role="supervisor_sst"] .vigia-bg-bar:not(.has-alert) {
+  background: #092c2d;
+  border-bottom-color: #5eead4;
 }
 
 .print-only {

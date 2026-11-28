@@ -7,17 +7,20 @@
   <link rel="icon" type="image/svg+xml" href="/static/assets/logo.svg">
   <link rel="stylesheet" href="/static/css/styles.css">
 </head>
-<body>
+<body data-role="dueno_mype">
   <header class="app-header no-print">
     <div class="container header-inner">
       <div class="brand">
         <img src="/static/assets/logo.svg" alt="PrevénMYPE" class="brand-logo" width="44" height="44">
         <div>
           <h1>PrevénMYPE</h1>
-          <p class="brand-sub">Tu Agente Prevencionista SST para negocios del Perú</p>
+          <p id="header-brand-sub" class="brand-sub">Tu Agente Prevencionista · Guía práctica para tu local</p>
         </div>
       </div>
-      <span class="badge-zero-pii">Sin RUC ni DNI · Solo RAM</span>
+      <div class="header-badges">
+        <span id="header-role-pill" class="badge-role-pill">Modo Dueño</span>
+        <span class="badge-zero-pii">Sin RUC ni DNI · No guarda archivos</span>
+      </div>
     </div>
   </header>
 
@@ -176,24 +179,24 @@
           <h2 id="titulo-paso-2">Paso 2 · Revisa tu local</h2>
           <span id="step2-rol-badge" class="rol-badge-context is-hidden">Modo visita · Supervisor SST</span>
         </div>
-        <p class="panel-lead">Elige el carril que mejor se adapte a tu espacio de trabajo.</p>
+        <p class="panel-lead">
+          Vigila zonas críticas con tus cámaras en vivo o revisa puntos ciegos del local con foto, video y audio descriptivo opcional.
+        </p>
+        <p id="step2-rol-strip" class="rol-context-strip" role="status">
+          Enfoque Dueño: alertas claras sin tecnicismos, empezando por correcciones de S/ 0.
+        </p>
       </div>
 
       <div class="mode-tabs" role="tablist" aria-label="Modos de revisión">
         <button type="button" class="mode-tab is-active" role="tab" aria-selected="true"
                 data-mode-tab="vigia">
           <span>Modo Vigía (Cámaras en vivo)</span>
-          <small class="tab-tag tab-tag-live">Activo</small>
+          <small class="tab-tag tab-tag-live">Vigilancia continua</small>
         </button>
         <button type="button" class="mode-tab" role="tab" aria-selected="false"
                 data-mode-tab="foto">
-          <span>Foto o Video + Audio</span>
-          <small class="tab-tag tab-tag-live">Multimodal</small>
-        </button>
-        <button type="button" class="mode-tab" role="tab" aria-selected="false"
-                data-mode-tab="inclusivo">
-          <span>Sin cámara (Voz / Preguntas MTPE)</span>
-          <small class="tab-tag tab-tag-live">Inclusivo</small>
+          <span>Puntos Ciegos (Foto o Video + Audio)</span>
+          <small class="tab-tag tab-tag-live">Zonas fuera de cámara</small>
         </button>
       </div>
 
@@ -203,7 +206,7 @@
           <span class="vigia-status-text" id="vigia-status-text">VIGILANDO (sin cambios)</span>
           <span class="live-ram-badge">
             <span class="live-dot" aria-hidden="true"></span>
-            EN VIVO · VIGILANCIA CONTINUA (SOLO RAM)
+            EN VIVO · NO GRABA NI GUARDA VIDEO
           </span>
         </div>
 
@@ -367,7 +370,7 @@
             </div>
 
             <div class="card">
-              <h3>Bitácora de sesión (en RAM)</h3>
+              <h3>Registro de alertas de hoy</h3>
               <ul id="vigia-log-list" class="vigia-log-list">
                 <li class="muted-text">Aún no hay registros en esta sesión.</li>
               </ul>
@@ -379,15 +382,15 @@
         </div>
       </div>
 
-      <!-- PESTAÑA 2: FOTO O VIDEO + AUDIO DESCRIPTIVO OPCIONAL -->
+      <!-- PESTAÑA 2: PUNTOS CIEGOS (FOTO O VIDEO + AUDIO DESCRIPTIVO OPCIONAL) -->
       <div id="panel-foto" class="mode-panel is-hidden">
         <div class="card guide-card">
-          <h3>Foto o video recorrido + explicación opcional</h3>
+          <h3>Revisa puntos ciegos del entorno laboral</h3>
           <p class="guide-highlight">
-            Aléjate 2 metros, busca buena luz y enfoca el área de trabajo (sin rostros).
+            Ideal para áreas donde no llega la cámara fija: almacenes, tableros eléctricos, pasillos traseros o patios.
           </p>
           <p class="muted-text">
-            Sube una foto (JPG/PNG/WEBP) o un video corto de recorrido (MP4/WebM/MOV hasta 20 MB). Si hay ruidos, olores o fallas intermitentes, añade un audio breve abajo.
+            Sube una foto (JPG/PNG/WEBP) o un video corto de recorrido (MP4/WebM/MOV hasta 20 MB), con la opción de agregar una nota de voz descriptiva para explicar olores, ruidos o fallas intermitentes.
           </p>
         </div>
 
@@ -397,7 +400,7 @@
             Tomar o elegir foto o video (.mp4/.webm/.mov)
           </label>
           <p id="foto-meta" class="muted-text">
-            Las fotos se comprimen en tu equipo (máx. 1280 px); los videos se envían en RAM (máx. 20 MB).
+            Las fotos se comprimen en tu equipo (máx. 1280 px); los videos se revisan al instante sin guardar archivos (máx. 20 MB).
           </p>
           <div id="preview-wrapper" class="preview-wrapper is-hidden">
             <img id="foto-preview" alt="Vista previa del área de trabajo seleccionada">
@@ -439,97 +442,11 @@
         <div id="loading-panel" class="card loading-panel is-hidden" aria-live="polite">
           <h3>Analizando tu local...</h3>
           <ol class="progress-steps" id="progress-steps">
-            <li data-load-step="0">1. Preparando y enviando evidencia en RAM</li>
+            <li data-load-step="0">1. Preparando y enviando evidencia sin guardar archivos</li>
             <li data-load-step="1">2. Detectando riesgos en tu local</li>
             <li data-load-step="2">3. Consultando Ley 29783 y datos MTPE</li>
             <li data-load-step="3">4. Calculando multas SUNAFIL 2026</li>
           </ol>
-        </div>
-      </div>
-
-      <!-- PESTAÑA 3: SIN CÁMARA (VOZ / PREGUNTAS MTPE) -->
-      <div id="panel-inclusivo" class="mode-panel is-hidden">
-        <div class="submode-tabs" role="tablist" aria-label="Opciones sin cámara">
-          <button type="button" id="btn-sub-voz" class="submode-tab is-active" role="tab" aria-selected="true">
-            Solo Voz Guiada (20–30 s)
-          </button>
-          <button type="button" id="btn-sub-entrevista" class="submode-tab" role="tab" aria-selected="false">
-            Entrevista rápida MTPE (5 preguntas)
-          </button>
-        </div>
-
-        <!-- SUB-MODO A: SOLO VOZ GUIADA -->
-        <div id="inclusivo-sub-voz" class="submode-panel">
-          <div class="card guide-card">
-            <h3>Cuéntame con tus palabras (sin necesidad de cámara)</h3>
-            <p class="guide-highlight">
-              Cuéntame con tus palabras qué tarea te preocupa más hoy, qué equipo falla o qué molestias siente tu personal (ruido, humo, calor, peso).
-            </p>
-            <p class="muted-text"><strong>Ideas opcionales si no sabes por dónde empezar:</strong></p>
-            <ol id="voz-preguntas-guia" class="mini-list"></ol>
-          </div>
-
-          <div class="card">
-            <div class="voz-controls">
-              <button type="button" id="btn-voz-record" class="btn btn-primary">
-                Grabar nota de voz
-              </button>
-              <button type="button" id="btn-voz-stop" class="btn btn-secondary is-hidden">
-                Detener grabación
-              </button>
-              <span id="voz-timer" class="count-pill">00:00 / 00:35</span>
-            </div>
-
-            <div class="voz-upload-alt">
-              <label for="voz-file-input" class="btn btn-outline btn-sm">
-                Subir audio (.mp3/.wav/.ogg/.m4a)
-              </label>
-              <input id="voz-file-input" type="file" accept="audio/*" class="sr-only">
-              <span id="voz-file-meta" class="muted-text">Se procesa solo en RAM, nunca se guarda.</span>
-            </div>
-
-            <audio id="voz-audio-player" controls class="voz-audio-player is-hidden"></audio>
-
-            <div class="voz-submit-row">
-              <button type="button" id="btn-voz-analizar" class="btn btn-primary btn-full" disabled>
-                Analizar mi audio ahora
-              </button>
-            </div>
-          </div>
-
-          <div class="card">
-            <button type="button" id="btn-ir-entrevista" class="btn btn-outline btn-full">
-              ¿Mucho ruido o sin micrófono? Responde 5 preguntas rápidas
-            </button>
-          </div>
-        </div>
-
-        <!-- SUB-MODO B: ENTREVISTA RÁPIDA MTPE -->
-        <div id="inclusivo-sub-entrevista" class="submode-panel is-hidden">
-          <div class="card guide-card">
-            <div class="section-title-row">
-              <h3>Entrevista rápida basada en el Ministerio de Trabajo</h3>
-              <button type="button" id="btn-entrevista-refrescar" class="btn btn-outline btn-sm">
-                Generar otras preguntas
-              </button>
-            </div>
-            <p class="muted-text">
-              Sin cámara ni micrófono: toca una respuesta por pregunta sobre situaciones reales del día a día para armar tu plan preventivo y Pre-IPERC.
-            </p>
-          </div>
-
-          <div id="entrevista-preguntas-list" class="entrevista-list">
-            <p class="muted-text">Cargando preguntas del rubro...</p>
-          </div>
-
-          <button type="button" id="btn-entrevista-evaluar" class="btn btn-primary btn-full" disabled>
-            Generar mi Plan de Prevención
-          </button>
-        </div>
-
-        <div id="inclusivo-loading" class="card loading-panel is-hidden" aria-live="polite">
-          <h3>Procesando tu revisión preventiva...</h3>
-          <p class="muted-text">Consultando Ley 29783, estadísticas MTPE y multas SUNAFIL 2026.</p>
         </div>
       </div>
     </section>
@@ -548,6 +465,9 @@
           Revisar otra evidencia
         </button>
       </div>
+      <p id="step3-rol-strip" class="rol-context-strip no-print" role="status">
+        Enfoque Dueño: alertas claras sin tecnicismos, empezando por correcciones de S/ 0.
+      </p>
 
       <!-- Solo visible al imprimir -->
       <div class="print-only print-header">
