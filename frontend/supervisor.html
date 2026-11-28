@@ -4,19 +4,21 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PrevénMYPE — Espejo Móvil del Supervisor</title>
+  <link rel="icon" type="image/svg+xml" href="/static/assets/logo.svg">
   <link rel="stylesheet" href="/static/css/styles.css">
 </head>
 <body class="supervisor-body">
   <header class="app-header">
     <div class="container header-inner">
       <div class="brand">
-        <span class="brand-badge" aria-hidden="true">SUP</span>
+        <img src="/static/assets/logo.svg" alt="PrevénMYPE" class="brand-logo" width="44" height="44">
         <div>
           <h1>PrevénMYPE · Supervisor</h1>
-          <p class="brand-sub">Alertas críticas en vivo (solo RAM)</p>
+          <p class="brand-sub">Panel multicámara en vivo (solo RAM)</p>
         </div>
       </div>
       <div class="supervisor-header-right">
+        <span id="sup-active-count" class="count-pill">0 activas</span>
         <span id="sup-conn-badge" class="conn-badge conn-live">Conectado en vivo</span>
         <a href="/" class="btn btn-outline btn-sm sup-back-link">Ir al inicio</a>
       </div>
@@ -36,6 +38,7 @@
       <p id="sup-audio-hint" class="muted-text">
         Toca "Activar sonido y vibración" una vez para recibir avisos hablados y vibración cuando llegue una alerta nueva.
       </p>
+      <div id="sup-camera-filters" class="sup-filters-bar" aria-label="Filtrar por cámara"></div>
     </section>
 
     <div id="sup-error" class="alert-banner alert-error is-hidden" role="alert">

@@ -43,6 +43,7 @@ def registrar_alerta(
     snapshot_base64: str,
     resumen_mtpe: ResumenMTPE,
     simulacion_sunafil: SimulacionSunafil,
+    camara_id: str = "CAM 01",
 ) -> AlertaVigia:
     """Registra una alerta crítica (MUY_GRAVE o GRAVE) en RAM al inicio del historial."""
     if not hallazgos_criticos:
@@ -55,6 +56,7 @@ def registrar_alerta(
     )
     alerta = AlertaVigia(
         id_alerta=f"AL-{uuid.uuid4().hex[:8].upper()}",
+        camara_id=camara_id.strip() or "CAM 01",
         timestamp_iso=datetime.now(timezone.utc).isoformat(),
         perfil=perfil,
         gravedad_maxima=gravedad_maxima,

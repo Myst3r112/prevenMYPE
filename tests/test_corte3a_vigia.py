@@ -28,6 +28,7 @@ class TestCorte3AVigia(unittest.TestCase):
         for ruta in [
             "/",
             "/supervisor",
+            "/static/assets/logo.svg",
             "/static/js/vigia_camera.js",
             "/static/js/supervisor.js",
         ]:
@@ -65,6 +66,7 @@ class TestCorte3AVigia(unittest.TestCase):
                     "tipo_empresa": "micro_remype",
                     "tramo_trabajadores": "1-10",
                     "origen": "vigia",
+                    "camara_id": "CAM 02 · Almacén",
                 },
                 files={"imagen": ("frame.jpg", img_bytes, "image/jpeg")},
             )
@@ -79,6 +81,7 @@ class TestCorte3AVigia(unittest.TestCase):
         items = alertas.json()
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["id_alerta"], id_alerta)
+        self.assertEqual(items[0]["camara_id"], "CAM 02 · Almacén")
         self.assertEqual(items[0]["estado"], "ACTIVA")
         self.assertEqual(items[0]["gravedad_maxima"], "MUY_GRAVE")
         self.assertTrue(items[0]["snapshot_base64"])

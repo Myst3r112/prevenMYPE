@@ -66,16 +66,17 @@ body {
 
 .container {
   width: 100%;
-  max-width: 920px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 0 16px;
 }
 
 /* Header y Stepper */
 .app-header {
-  background: var(--primary);
+  background: linear-gradient(135deg, #0b2545 0%, #0f4c81 100%);
   color: #ffffff;
-  padding: 14px 0;
+  padding: 16px 0;
+  box-shadow: 0 2px 12px rgba(11, 37, 69, 0.22);
 }
 
 .header-inner {
@@ -92,22 +93,18 @@ body {
   gap: 12px;
 }
 
-.brand-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 10px;
-  background: #ffffff;
-  color: var(--primary);
-  font-weight: 800;
-  font-size: 0.95rem;
+.brand-logo {
+  width: 44px;
+  height: 44px;
+  display: block;
+  flex-shrink: 0;
 }
 
 .brand h1 {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
   line-height: 1.2;
 }
 
@@ -1023,25 +1020,140 @@ a:focus-visible {
 }
 
 .live-ram-badge {
-  background: rgba(15, 23, 42, 0.55);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(15, 23, 42, 0.72);
   border: 1px solid #ffffff;
-  padding: 4px 10px;
+  padding: 5px 12px;
   border-radius: 999px;
   font-size: 0.78rem;
   font-weight: 700;
 }
 
+.live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.8);
+  animation: pulse-live 1.6s infinite;
+}
+
+@keyframes pulse-live {
+  0% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.85);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+  }
+}
+
 .vigia-layout {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 14px;
+  gap: 16px;
 }
 
-@media (min-width: 820px) {
+@media (min-width: 860px) {
   .vigia-layout {
-    grid-template-columns: 1.65fr 1fr;
+    grid-template-columns: 1.55fr 1fr;
     align-items: start;
   }
+}
+
+.vigia-multicam-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+@media (min-width: 600px) {
+  .vigia-multicam-row {
+    grid-template-columns: 1.2fr 1fr;
+  }
+}
+
+.vigia-field-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.text-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 0.95rem;
+  color: var(--text-main);
+  background: var(--bg-surface);
+  border: 2px solid var(--border-color);
+  border-radius: 10px;
+}
+
+.vigia-live-list {
+  display: grid;
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.vigia-live-item {
+  border: 1px solid var(--border-color);
+  border-left: 5px solid var(--sev-leve-bg);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #ffffff;
+}
+
+.vigia-live-item.sev-MUY_GRAVE {
+  border-left-color: var(--sev-muy-grave-bg);
+  background: var(--sev-muy-grave-soft);
+}
+
+.vigia-live-item.sev-GRAVE {
+  border-left-color: var(--sev-grave-bg);
+  background: var(--sev-grave-soft);
+}
+
+.vigia-live-item h4 {
+  margin: 6px 0 4px;
+  font-size: 0.96rem;
+}
+
+.vigia-live-item p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-main);
+}
+
+.sup-filters-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sup-filter-btn.is-active {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+
+.sup-criticos-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.sup-critico-item {
+  border-top: 1px solid var(--border-color);
+  padding-top: 10px;
 }
 
 .vigia-stage {

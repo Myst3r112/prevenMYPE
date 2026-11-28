@@ -200,6 +200,7 @@ class AlertaVigia(BaseModel):
     """Alerta efímera en RAM emitida por el Modo Vigía Continuo."""
 
     id_alerta: str
+    camara_id: str = "CAM 01"
     timestamp_iso: str
     perfil: PerfilMYPE
     gravedad_maxima: GravedadAlerta

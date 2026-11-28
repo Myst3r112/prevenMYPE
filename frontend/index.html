@@ -4,13 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PrevénMYPE — Revisión Preventiva de Seguridad para tu Negocio</title>
+  <link rel="icon" type="image/svg+xml" href="/static/assets/logo.svg">
   <link rel="stylesheet" href="/static/css/styles.css">
 </head>
 <body>
   <header class="app-header no-print">
     <div class="container header-inner">
       <div class="brand">
-        <span class="brand-badge" aria-hidden="true">SST</span>
+        <img src="/static/assets/logo.svg" alt="PrevénMYPE" class="brand-logo" width="44" height="44">
         <div>
           <h1>PrevénMYPE</h1>
           <p class="brand-sub">Prevención práctica para negocios del Perú</p>
@@ -162,7 +163,10 @@
       <div id="panel-vigia" class="mode-panel">
         <div class="vigia-status-bar status-idle" id="vigia-status-bar" role="status" aria-live="polite">
           <span class="vigia-status-text" id="vigia-status-text">VIGILANDO (sin cambios)</span>
-          <span class="live-ram-badge">● EN VIVO · NO GRABA VIDEO (SOLO RAM)</span>
+          <span class="live-ram-badge">
+            <span class="live-dot" aria-hidden="true"></span>
+            EN VIVO · VIGILANCIA CONTINUA (SOLO RAM)
+          </span>
         </div>
 
         <div class="vigia-layout">
@@ -192,25 +196,41 @@
             </div>
 
             <div class="card vigia-options-card">
+              <div class="vigia-multicam-row">
+                <div class="vigia-field-inline">
+                  <label for="vigia-camera-name" class="field-label-inline">Nombre de cámara / zona:</label>
+                  <input id="vigia-camera-name" type="text" class="text-input input-compact"
+                         value="CAM 01 · Área principal" maxlength="40"
+                         placeholder="Ej. CAM 02 · Almacén">
+                </div>
+                <div class="vigia-field-inline">
+                  <label for="vigia-device-select" class="field-label-inline">Dispositivo:</label>
+                  <select id="vigia-device-select" class="select-input select-compact" aria-label="Seleccionar cámara física">
+                    <option value="">Cámara predeterminada</option>
+                  </select>
+                </div>
+              </div>
+
               <div class="vigia-options-row">
                 <label class="autoscan-toggle" for="vigia-autoscan-toggle">
-                  <input type="checkbox" id="vigia-autoscan-toggle">
+                  <input type="checkbox" id="vigia-autoscan-toggle" checked>
                   <span>Escaneo automático</span>
                 </label>
                 <label for="vigia-interval-select" class="field-label-inline">
                   Intervalo:
                 </label>
                 <select id="vigia-interval-select" class="select-input select-compact">
+                  <option value="5">Cada 5 s</option>
+                  <option value="6" selected>Cada 6 s</option>
                   <option value="10">Cada 10 s</option>
-                  <option value="15" selected>Cada 15 s</option>
-                  <option value="20">Cada 20 s</option>
+                  <option value="15">Cada 15 s</option>
                 </select>
                 <button type="button" id="btn-vigia-mute" class="btn btn-outline btn-sm" aria-pressed="false">
                   Silenciar sonido 10 min
                 </button>
               </div>
               <p id="vigia-quota-hint" class="muted-text">
-                Escaneo automático apagado para cuidar tu cuota. Usa "Analizar instante ahora" o activa el interruptor.
+                Vigilancia continua activada (cada 6 s). Inicia la cámara o carga un video de prueba.
               </p>
             </div>
 
@@ -246,6 +266,15 @@
           </div>
 
           <aside class="vigia-side-col">
+            <div class="card vigia-live-card">
+              <div class="section-title-row">
+                <h3>Riesgos detectados ahora en cámara (<span id="vigia-live-count">0</span>)</h3>
+              </div>
+              <div id="vigia-live-list" class="vigia-live-list">
+                <p class="muted-text">Inicia la cámara o un video para ver todos los hallazgos en vivo.</p>
+              </div>
+            </div>
+
             <div class="card supervisor-link-card">
               <h3>Alertas en celular del supervisor</h3>
               <p class="muted-text">

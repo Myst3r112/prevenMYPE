@@ -125,6 +125,7 @@ export async function analizarVisual({
   tipo_empresa,
   tramo_trabajadores,
   origen = "foto",
+  camara_id = "CAM 01",
   signal = undefined,
 }) {
   const formData = new FormData();
@@ -134,6 +135,9 @@ export async function analizarVisual({
   formData.append("tipo_empresa", tipo_empresa);
   formData.append("tramo_trabajadores", tramo_trabajadores);
   formData.append("origen", origen);
+  if (origen === "vigia") {
+    formData.append("camara_id", (camara_id || "CAM 01").trim() || "CAM 01");
+  }
 
   let resp;
   try {

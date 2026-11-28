@@ -33,9 +33,12 @@ export class VigiaController {
     this.videoObjectUrl = null;
     this.isActive = false;
     this.inFlight = false;
+    this.activeController = null;
     this.timerId = null;
     this.syncId = null;
     this.lastLumaVector = null;
+    this.staticSkipCount = 0;
+    this.selectedDeviceId = "";
     this.cooldownByCategory = new Map();
     this.mutedUntil = 0;
 
@@ -55,12 +58,33 @@ export class VigiaController {
 
     this._bindEvents();
     this._syncSupervisorUrl();
+    this._enumerateCameras();
   }
 
   _syncSupervisorUrl() {
     const fullUrl = `${window.location.origin}/supervisor`;
     this.els.supervisorLink.href = "/supervisor";
     this.els.supervisorLink.textContent = fullUrl;
+  }
+
+  async _enumerateCameras() {
+    if (!navigator.mediaDevices?.enumerateDevices || !this.els.deviceSelect) {
+      return;
+    }
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const videoInputs = devices.filter((d) => d.kind === "videoinput");
+      const current = this.selectedDeviceId;
+      const options = ['<option value="">Cámara predeterminada</option>'];
+      videoInputs.forEach((dev, idx) => {
+        const label = dev.label || `Cámara ${idx + 1}`;
+        const sel = dev.deviceId === current ? "selected" : "";
+        options.push(`<option value="${this._esc(dev.deviceId)}" ${sel}>${this._esc(label)}</option>`);
+      });
+      this.els.deviceSelect.innerHTML = options.join("");
+    } catch {
+      // Ignorar si el navegador restringe enumerar dispositivos antes de permiso
+    }
   }
 
   _bindEvents() {
@@ -71,6 +95,14 @@ export class VigiaController {
     this.els.autoScanToggle.addEventListener("change", () => this._onAutoScanToggle());
     this.els.intervalSelect.addEventListener("change", () => this._rescheduleLoop());
     this.els.btnMute.addEventListener("click", () => this._toggleMute());
+    if (this.els.deviceSelect) {
+      this.els.deviceSelect.addEventListener("change", () => {
+        this.selectedDeviceId = this.els.deviceSelect.value;
+        if (this.stream && this.isActive) {
+          this.startCamera();
+        }
+      });
+    }
 
     this.els.btnAtendida.addEventListener("click", () => this._marcarAlerta("ATENDIDA"));
     this.els.btnFalsa.addEventListener("click", () => this._marcarAlerta("FALSA_ALARMA"));
@@ -125,14 +157,18 @@ export class VigiaController {
       return;
     }
     try {
+      const videoConstraint = this.selectedDeviceId
+        ? { deviceId: { exact: this.selectedDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+        : { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } };
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: videoConstraint,
         audio: false,
       });
       this.stream = stream;
       this.els.video.srcObject = stream;
       this.els.video.loop = false;
       await this.els.video.play();
+      await this._enumerateCameras();
       this._onSourceReady();
     } catch {
       this._setStatus("blocked", "CÁMARA OBSTRUIDA / SIN LUZ O RED");
@@ -202,18 +238,18 @@ export class VigiaController {
   _onSourceReady() {
     this.isActive = true;
     this.lastLumaVector = null;
+    this.staticSkipCount = 0;
     this.els.emptyStage.classList.add("is-hidden");
     this.els.btnStop.classList.remove("is-hidden");
     this.els.btnNow.disabled = false;
     this._setStatus("idle", "VIGILANDO (sin cambios)");
     this._startSyncPolling();
-    // No iniciar escaneo automático solo; esperar botón manual o interruptor encendido
-    if (this.els.autoScanToggle.checked) {
-      this._rescheduleLoop();
-    } else {
-      this.els.quotaHint.textContent =
-        "Cámara/video listo. Presiona 'Analizar instante ahora' o activa 'Escaneo automático'.";
-    }
+    // Disparar primer análisis tras 500 ms sin congelar ni pausar el video en vivo
+    window.setTimeout(() => {
+      if (this.isActive) {
+        this.analyzeFrame(true);
+      }
+    }, 500);
   }
 
   _onAutoScanToggle() {
@@ -273,7 +309,7 @@ export class VigiaController {
     if (!this.isActive || this.inFlight || !this.els.autoScanToggle.checked) {
       return;
     }
-    const seconds = Number(this.els.intervalSelect.value || 15);
+    const seconds = Number(this.els.intervalSelect.value || 6);
     this.timerId = window.setTimeout(() => {
       if (this.isActive && this.els.autoScanToggle.checked) {
         this.analyzeFrame(false);
@@ -398,11 +434,23 @@ export class VigiaController {
       return;
     }
 
-    if (!forceImmediate && !this._huboCambioSignificativo()) {
-      this._setStatus("idle", "VIGILANDO (sin cambios)");
-      this.els.quotaHint.textContent = "Escena sin cambios — ahorrando cuota";
-      this._rescheduleLoop();
-      return;
+    const cambio = forceImmediate ? true : this._huboCambioSignificativo();
+    let recheckPorAlertaActiva = false;
+    if (!cambio) {
+      this.staticSkipCount += 1;
+      if (this.currentAlertId && this.staticSkipCount >= 3) {
+        recheckPorAlertaActiva = true;
+        this.staticSkipCount = 0;
+      } else {
+        if (!this.currentAlertId) {
+          this._setStatus("idle", "VIGILANDO (sin cambios)");
+        }
+        this.els.quotaHint.textContent = "Escena sin cambios — ahorrando cuota";
+        this._rescheduleLoop();
+        return;
+      }
+    } else {
+      this.staticSkipCount = 0;
     }
 
     if (this.timerId !== null) {
@@ -415,6 +463,8 @@ export class VigiaController {
     this._setStatus("scanning", "REVISANDO ESCENA...");
     this.els.quotaHint.textContent = forceImmediate
       ? "Analizando instante solicitado..."
+      : recheckPorAlertaActiva
+      ? "Verificando si la alerta activa ya se corrigió..."
       : "Cambio detectado en escena · revisando...";
 
     const controller = new AbortController();
@@ -424,6 +474,7 @@ export class VigiaController {
     try {
       const { blob, dataUrl } = await this._capturarFrameJpeg();
       const perfil = this.getPerfil();
+      const camaraId = this.els.cameraNameInput?.value.trim() || "CAM 01";
       const reporte = await analizarVisual({
         imagenBlob: blob,
         filename: "vigia-frame.jpg",
@@ -432,6 +483,7 @@ export class VigiaController {
         tipo_empresa: perfil.tipo_empresa,
         tramo_trabajadores: perfil.tramo_trabajadores,
         origen: "vigia",
+        camara_id: camaraId,
         signal: controller.signal,
       });
 
@@ -484,6 +536,7 @@ export class VigiaController {
     if (reporte.calidad_imagen === "INSUFICIENTE") {
       this.currentHallazgos = [];
       this._drawOverlay();
+      this._renderLiveHallazgos([]);
       this.els.alertBanner.classList.add("is-hidden");
       this.els.insuficienteBox.classList.remove("is-hidden");
       this.els.insuficienteMsg.textContent = reporte.mensaje_calidad;
@@ -495,6 +548,7 @@ export class VigiaController {
     this.els.insuficienteBox.classList.add("is-hidden");
     this.currentHallazgos = reporte.hallazgos || [];
     this._drawOverlay();
+    this._renderLiveHallazgos(this.currentHallazgos);
     const nHallazgos = this.currentHallazgos.length;
     this.els.quotaHint.textContent = `Último análisis ${hora} · ${nHallazgos} ${
       nHallazgos === 1 ? "hallazgo" : "hallazgos"
@@ -519,6 +573,41 @@ export class VigiaController {
     this._mostrarBannerCritico(critico);
     this._dispararSonidoEscalonado(critico);
     this._appendLog(critico.gravedad_sunafil, `${critico.titulo} — ${critico.accion_correctiva}`);
+  }
+
+  _renderLiveHallazgos(hallazgos) {
+    if (!this.els.liveCount || !this.els.liveList) {
+      return;
+    }
+    this.els.liveCount.textContent = String(hallazgos.length);
+    if (hallazgos.length === 0) {
+      this.els.liveList.innerHTML =
+        `<p class="muted-text">Área despejada en esta toma · Vigilando...</p>`;
+      return;
+    }
+    this.els.liveList.innerHTML = hallazgos
+      .map((h) => {
+        const pal = COLORES_VIGIA[h.gravedad_sunafil] || COLORES_VIGIA.LEVE;
+        return `
+          <article class="vigia-live-item sev-${this._esc(h.gravedad_sunafil)}">
+            <div class="badges-row">
+              <span class="badge badge-sev-${this._esc(h.gravedad_sunafil)}">${pal.label}</span>
+              <span class="badge badge-cost">${this._esc(h.id_hallazgo)}</span>
+            </div>
+            <h4>${this._esc(h.titulo)}</h4>
+            <p><strong>Acción inmediata:</strong> ${this._esc(h.accion_correctiva)}</p>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  _esc(val) {
+    return String(val ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
   }
 
   _mostrarBannerCritico(h) {

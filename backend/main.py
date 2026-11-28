@@ -171,6 +171,7 @@ async def _construir_reporte_auditoria(
     t_gemini: float = 0.0,
     t_total_inicio: float | None = None,
     image_bytes_para_vigia: bytes | None = None,
+    camara_id: str = "CAM 01",
 ) -> ReporteAuditoria:
     """Pipeline compartido: Severidad->Costo, RAG en lote, SUNAFIL 2026 y Pre-IPERC."""
     inicio = t_total_inicio if t_total_inicio is not None else time.perf_counter()
@@ -253,6 +254,7 @@ async def _construir_reporte_auditoria(
                 snapshot_base64=snapshot_b64,
                 resumen_mtpe=resumen_mtpe,
                 simulacion_sunafil=simulacion_sunafil,
+                camara_id=camara_id,
             )
             id_alerta_registrada = alerta.id_alerta
 
@@ -281,6 +283,7 @@ async def analizar_visual(
     tipo_empresa: TipoEmpresa = Form("micro_remype"),
     tramo_trabajadores: TramoTrabajadores = Form("1-10"),
     origen: Literal["foto", "vigia"] = Form("foto"),
+    camara_id: str = Form("CAM 01"),
 ) -> ReporteAuditoria:
     """Pipeline visual: MTPE -> Gemini Vision (box_2d) -> Severidad/Costo -> RAG -> SUNAFIL -> Pre-IPERC."""
     content_type = (imagen.content_type or "image/jpeg").lower().split(";")[0].strip()
@@ -333,6 +336,7 @@ async def analizar_visual(
         t_gemini=t_gemini,
         t_total_inicio=t_total_inicio,
         image_bytes_para_vigia=image_bytes,
+        camara_id=camara_id,
     )
 
 
