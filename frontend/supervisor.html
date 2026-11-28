@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es-PE">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PrevénMYPE — Espejo Móvil del Supervisor</title>
+  <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body class="supervisor-body">
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">SUP</span>
+        <div>
+          <h1>PrevénMYPE · Supervisor</h1>
+          <p class="brand-sub">Alertas críticas en vivo (solo RAM)</p>
+        </div>
+      </div>
+      <div class="supervisor-header-right">
+        <span id="sup-conn-badge" class="conn-badge conn-live">Conectado en vivo</span>
+        <a href="/" class="btn btn-outline btn-sm sup-back-link">Ir al inicio</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <section class="card supervisor-toolbar">
+      <div class="supervisor-toolbar-actions">
+        <button type="button" id="btn-sup-audio" class="btn btn-primary">
+          Activar sonido y vibración
+        </button>
+        <button type="button" id="btn-sup-clear" class="btn btn-secondary">
+          Limpiar historial en RAM
+        </button>
+      </div>
+      <p id="sup-audio-hint" class="muted-text">
+        Toca "Activar sonido y vibración" una vez para recibir avisos hablados y vibración cuando llegue una alerta nueva.
+      </p>
+    </section>
+
+    <div id="sup-error" class="alert-banner alert-error is-hidden" role="alert">
+      <p id="sup-error-text"></p>
+    </div>
+
+    <section id="sup-alerts-list" class="supervisor-alerts-list" aria-live="polite">
+      <div class="card">
+        <p class="muted-text">Esperando alertas del Modo Vigía...</p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/static/js/supervisor.js"></script>
+</body>
+</html>

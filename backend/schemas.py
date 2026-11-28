@@ -189,3 +189,28 @@ class ReporteAuditoria(BaseModel):
     aviso_limites: str
     nota_metodologica_mtpe: str
     modelo_usado: str
+    id_alerta: str | None = None
+
+
+EstadoAlerta = Literal["ACTIVA", "ATENDIDA", "FALSA_ALARMA"]
+GravedadAlerta = Literal["MUY_GRAVE", "GRAVE"]
+
+
+class AlertaVigia(BaseModel):
+    """Alerta efímera en RAM emitida por el Modo Vigía Continuo."""
+
+    id_alerta: str
+    timestamp_iso: str
+    perfil: PerfilMYPE
+    gravedad_maxima: GravedadAlerta
+    hallazgos_criticos: list[HallazgoEnriquecido]
+    snapshot_base64: str
+    estado: EstadoAlerta = "ACTIVA"
+    resumen_mtpe: ResumenMTPE
+    simulacion_sunafil: SimulacionSunafil
+
+
+class ActualizarEstadoAlertaRequest(BaseModel):
+    """Cambio de estado humano desde la vista principal o /supervisor."""
+
+    estado: Literal["ATENDIDA", "FALSA_ALARMA"]

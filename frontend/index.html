@@ -141,57 +141,173 @@
       </div>
 
       <div class="mode-tabs" role="tablist" aria-label="Modos de revisión">
-        <button type="button" class="mode-tab is-active" role="tab" aria-selected="true">
-          <span>Subir o tomar foto</span>
+        <button type="button" class="mode-tab is-active" role="tab" aria-selected="true"
+                data-mode-tab="vigia">
+          <span>Modo Vigía (Cámara en vivo)</span>
           <small class="tab-tag tab-tag-live">Activo</small>
         </button>
-        <button type="button" class="mode-tab is-disabled" role="tab" aria-selected="false" disabled
-                title="Disponible en el Corte 3">
-          <span>Modo Vigía (Cámara en vivo)</span>
-          <small class="tab-tag">Próximamente (Corte 3)</small>
+        <button type="button" class="mode-tab" role="tab" aria-selected="false"
+                data-mode-tab="foto">
+          <span>Subir o tomar foto</span>
+          <small class="tab-tag tab-tag-live">Disponible</small>
         </button>
         <button type="button" class="mode-tab is-disabled" role="tab" aria-selected="false" disabled
-                title="Disponible en el Corte 3">
+                title="Disponible en el Corte 3B">
           <span>Voz / Preguntas rápidas</span>
-          <small class="tab-tag">Próximamente (Corte 3)</small>
+          <small class="tab-tag">Siguiente corte (3B)</small>
         </button>
       </div>
 
-      <div class="card guide-card">
-        <h3>Consejo rápido para una foto útil</h3>
-        <p class="guide-highlight">
-          Aléjate 2 metros, busca buena luz y no enfoques rostros.
-        </p>
-        <p class="muted-text">
-          Enfoca tableros eléctricos, cables, pisos, extintores, escaleras, máquinas o salidas.
-        </p>
-      </div>
+      <!-- PESTAÑA 1: MODO VIGÍA CONTINUO -->
+      <div id="panel-vigia" class="mode-panel">
+        <div class="vigia-status-bar status-idle" id="vigia-status-bar" role="status" aria-live="polite">
+          <span class="vigia-status-text" id="vigia-status-text">VIGILANDO (sin cambios)</span>
+          <span class="live-ram-badge">● EN VIVO · NO GRABA VIDEO (SOLO RAM)</span>
+        </div>
 
-      <div class="upload-box" id="upload-box">
-        <input id="foto-input" type="file" accept="image/*" class="sr-only">
-        <label for="foto-input" class="btn btn-secondary btn-upload">
-          Tomar o elegir foto del local
-        </label>
-        <p id="foto-meta" class="muted-text">
-          La foto se comprime en tu equipo antes de enviarla (máx. 1280 px).
-        </p>
-        <div id="preview-wrapper" class="preview-wrapper is-hidden">
-          <img id="foto-preview" alt="Vista previa del área de trabajo seleccionada">
+        <div class="vigia-layout">
+          <div class="vigia-main-col">
+            <div class="vigia-stage">
+              <video id="vigia-video" autoplay muted playsinline></video>
+              <canvas id="vigia-overlay" aria-label="Detecciones en tiempo real sobre cámara"></canvas>
+              <div id="vigia-empty-stage" class="vigia-empty-stage">
+                <p>Enciende tu cámara o carga un video corto para empezar la vigilancia continua.</p>
+              </div>
+            </div>
+
+            <div class="vigia-controls-grid">
+              <button type="button" id="btn-vigia-camera" class="btn btn-primary">
+                Iniciar cámara en vivo
+              </button>
+              <label for="vigia-video-input" class="btn btn-secondary">
+                Cargar video de prueba (.mp4/.webm)
+              </label>
+              <input id="vigia-video-input" type="file" accept="video/mp4,video/webm,video/*" class="sr-only">
+              <button type="button" id="btn-vigia-stop" class="btn btn-outline is-hidden">
+                Detener vigilancia
+              </button>
+              <button type="button" id="btn-vigia-now" class="btn btn-primary" disabled>
+                Analizar instante ahora
+              </button>
+            </div>
+
+            <div class="card vigia-options-card">
+              <div class="vigia-options-row">
+                <label for="vigia-interval-select" class="field-label-inline">
+                  Intervalo automático:
+                </label>
+                <select id="vigia-interval-select" class="select-input select-compact">
+                  <option value="7" selected>Cada 7 s</option>
+                  <option value="10">Cada 10 s</option>
+                  <option value="15">Cada 15 s</option>
+                </select>
+                <button type="button" id="btn-vigia-mute" class="btn btn-outline btn-sm" aria-pressed="false">
+                  Silenciar sonido 10 min
+                </button>
+              </div>
+              <p id="vigia-quota-hint" class="muted-text">
+                Compuerta activa: solo envía fotogramas si cambia la escena (64×64 px).
+              </p>
+            </div>
+
+            <div id="vigia-alert-banner" class="card vigia-alert-banner is-hidden" role="alert">
+              <div class="badges-row" id="vigia-alert-badges"></div>
+              <h3 id="vigia-alert-title"></h3>
+              <p id="vigia-alert-desc"></p>
+              <div class="accion-box">
+                <strong>Qué hacer ahora</strong>
+                <span id="vigia-alert-action"></span>
+              </div>
+              <div class="hallazgo-actions">
+                <button type="button" id="btn-vigia-atendida" class="btn btn-primary btn-sm">
+                  Ya se corrigió
+                </button>
+                <button type="button" id="btn-vigia-falsa" class="btn btn-outline btn-sm">
+                  Falsa alarma
+                </button>
+              </div>
+            </div>
+
+            <div id="vigia-insuficiente-box" class="card insuficiente-card is-hidden">
+              <h3>Cámara obstruida o con poca luz</h3>
+              <p id="vigia-insuficiente-msg"></p>
+            </div>
+
+            <div class="safety-disclaimer card" role="note">
+              <p class="disclaimer-tag">Aviso de alcance del Modo Vigía</p>
+              <p>
+                La cámara solo vigila riesgos visibles en este ángulo; no detecta gases, ruido ni documentos.
+              </p>
+            </div>
+          </div>
+
+          <aside class="vigia-side-col">
+            <div class="card supervisor-link-card">
+              <h3>Alertas en celular del supervisor</h3>
+              <p class="muted-text">
+                Abre este enlace en otro teléfono conectado al mismo Wi-Fi para ver alertas críticas en vivo:
+              </p>
+              <div class="supervisor-url-row">
+                <a id="supervisor-link" href="/supervisor" target="_blank" rel="noopener" class="supervisor-url">
+                  /supervisor
+                </a>
+                <button type="button" id="btn-copy-supervisor" class="btn btn-outline btn-sm">
+                  Copiar enlace
+                </button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>Bitácora de sesión (en RAM)</h3>
+              <ul id="vigia-log-list" class="vigia-log-list">
+                <li class="muted-text">Aún no hay registros en esta sesión.</li>
+              </ul>
+              <button type="button" id="btn-vigia-ver-plan" class="btn btn-primary btn-full" disabled>
+                Ver Plan Completo y Pre-IPERC
+              </button>
+            </div>
+          </aside>
         </div>
       </div>
 
-      <div class="privacy-notice" role="note">
-        <strong>Privacidad técnica:</strong> No pedimos RUC, DNI ni nombres. Tu foto se revisa al instante en memoria y no se guarda.
-      </div>
+      <!-- PESTAÑA 2: SUBIR O TOMAR FOTO -->
+      <div id="panel-foto" class="mode-panel is-hidden">
+        <div class="card guide-card">
+          <h3>Consejo rápido para una foto útil</h3>
+          <p class="guide-highlight">
+            Aléjate 2 metros, busca buena luz y no enfoques rostros.
+          </p>
+          <p class="muted-text">
+            Enfoca tableros eléctricos, cables, pisos, extintores, escaleras, máquinas o salidas.
+          </p>
+        </div>
 
-      <div id="loading-panel" class="card loading-panel is-hidden" aria-live="polite">
-        <h3>Analizando tu local...</h3>
-        <ol class="progress-steps" id="progress-steps">
-          <li data-load-step="0">1. Comprimiendo y enviando foto</li>
-          <li data-load-step="1">2. Detectando riesgos en tu local</li>
-          <li data-load-step="2">3. Consultando Ley 29783 y datos MTPE</li>
-          <li data-load-step="3">4. Calculando multas SUNAFIL 2026</li>
-        </ol>
+        <div class="upload-box" id="upload-box">
+          <input id="foto-input" type="file" accept="image/*" class="sr-only">
+          <label for="foto-input" class="btn btn-secondary btn-upload">
+            Tomar o elegir foto del local
+          </label>
+          <p id="foto-meta" class="muted-text">
+            La foto se comprime en tu equipo antes de enviarla (máx. 1280 px).
+          </p>
+          <div id="preview-wrapper" class="preview-wrapper is-hidden">
+            <img id="foto-preview" alt="Vista previa del área de trabajo seleccionada">
+          </div>
+        </div>
+
+        <div class="privacy-notice" role="note">
+          <strong>Privacidad técnica:</strong> No pedimos RUC, DNI ni nombres. Tu foto se revisa al instante en memoria y no se guarda.
+        </div>
+
+        <div id="loading-panel" class="card loading-panel is-hidden" aria-live="polite">
+          <h3>Analizando tu local...</h3>
+          <ol class="progress-steps" id="progress-steps">
+            <li data-load-step="0">1. Comprimiendo y enviando foto</li>
+            <li data-load-step="1">2. Detectando riesgos en tu local</li>
+            <li data-load-step="2">3. Consultando Ley 29783 y datos MTPE</li>
+            <li data-load-step="3">4. Calculando multas SUNAFIL 2026</li>
+          </ol>
+        </div>
       </div>
     </section>
 

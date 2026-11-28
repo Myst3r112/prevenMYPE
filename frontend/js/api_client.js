@@ -124,6 +124,7 @@ export async function analizarVisual({
   region,
   tipo_empresa,
   tramo_trabajadores,
+  origen = "foto",
 }) {
   const formData = new FormData();
   formData.append("imagen", imagenBlob, filename || "local.jpg");
@@ -131,6 +132,7 @@ export async function analizarVisual({
   formData.append("region", region);
   formData.append("tipo_empresa", tipo_empresa);
   formData.append("tramo_trabajadores", tramo_trabajadores);
+  formData.append("origen", origen);
 
   let resp;
   try {
@@ -159,5 +161,42 @@ export async function analizarVisual({
     throw err;
   }
 
+  return resp.json();
+}
+
+export async function obtenerAlertas() {
+  const resp = await fetch("/api/alertas", {
+    method: "GET",
+    headers: { Accept: "application/json" },
+  });
+  if (!resp.ok) {
+    throw new Error("No se pudieron consultar las alertas en memoria.");
+  }
+  return resp.json();
+}
+
+export async function actualizarEstadoAlerta(idAlerta, estado) {
+  const resp = await fetch(`/api/alertas/${encodeURIComponent(idAlerta)}/estado`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({ estado }),
+  });
+  if (!resp.ok) {
+    throw new Error("No se pudo actualizar el estado de la alerta.");
+  }
+  return resp.json();
+}
+
+export async function limpiarAlertas() {
+  const resp = await fetch("/api/alertas", {
+    method: "DELETE",
+    headers: { Accept: "application/json" },
+  });
+  if (!resp.ok) {
+    throw new Error("No se pudo limpiar el historial en RAM.");
+  }
   return resp.json();
 }

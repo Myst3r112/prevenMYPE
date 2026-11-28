@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend import mtpe_service, rag_service, sunafil_service
+from backend import alerts_store, mtpe_service, rag_service, sunafil_service
 from backend.config import (
     AVISO_LIMITES_ESTANDAR,
     BASE_DIR,
@@ -33,6 +34,8 @@ from backend.gemini_service import (
     analizar_imagen_sst,
 )
 from backend.schemas import (
+    ActualizarEstadoAlertaRequest,
+    AlertaVigia,
     HallazgoEnriquecido,
     PerfilMYPE,
     ReporteAuditoria,
@@ -80,6 +83,12 @@ def serve_frontend() -> FileResponse:
     return FileResponse(FRONTEND_DIR / "index.html")
 
 
+@app.get("/supervisor", include_in_schema=False)
+def serve_supervisor() -> FileResponse:
+    """Sirve la vista espejo móvil del supervisor (/supervisor)."""
+    return FileResponse(FRONTEND_DIR / "supervisor.html")
+
+
 @app.get("/api/health")
 def health_check() -> dict[str, object]:
     """Verifica el estado de MTPE, tabla SUNAFIL, índice RAG y configuración Gemini."""
@@ -122,6 +131,7 @@ async def analizar_visual(
     region: str = Form("LIMA"),
     tipo_empresa: TipoEmpresa = Form("micro_remype"),
     tramo_trabajadores: TramoTrabajadores = Form("1-10"),
+    origen: Literal["foto", "vigia"] = Form("foto"),
 ) -> ReporteAuditoria:
     """Pipeline completo: MTPE -> Gemini Vision (box_2d) -> Severidad/Costo -> RAG -> SUNAFIL -> Pre-IPERC."""
     content_type = (imagen.content_type or "image/jpeg").lower().split(";")[0].strip()
@@ -218,6 +228,22 @@ async def analizar_visual(
         hallazgos=hallazgos_enriquecidos,
     )
 
+    id_alerta_registrada: str | None = None
+    if origen == "vigia" and respuesta_gemini.calidad_imagen == "OK":
+        hallazgos_criticos = [
+            h for h in hallazgos_enriquecidos if h.gravedad_sunafil in {"MUY_GRAVE", "GRAVE"}
+        ]
+        if hallazgos_criticos:
+            snapshot_b64 = alerts_store.crear_miniatura_base64(image_bytes)
+            alerta = alerts_store.registrar_alerta(
+                perfil=perfil,
+                hallazgos_criticos=hallazgos_criticos,
+                snapshot_base64=snapshot_b64,
+                resumen_mtpe=resumen_mtpe,
+                simulacion_sunafil=simulacion_sunafil,
+            )
+            id_alerta_registrada = alerta.id_alerta
+
     return ReporteAuditoria(
         perfil=perfil,
         calidad_imagen=respuesta_gemini.calidad_imagen,
@@ -231,4 +257,30 @@ async def analizar_visual(
         aviso_limites=AVISO_LIMITES_ESTANDAR,
         nota_metodologica_mtpe=NOTA_METODOLOGICA_MTPE,
         modelo_usado=modelo_usado,
+        id_alerta=id_alerta_registrada,
     )
+
+
+@app.get("/api/alertas", response_model=list[AlertaVigia])
+def listar_alertas() -> list[AlertaVigia]:
+    """Devuelve las alertas de la sesión actual almacenadas en RAM."""
+    return alerts_store.listar_alertas()
+
+
+@app.post("/api/alertas/{id_alerta}/estado", response_model=AlertaVigia)
+def actualizar_estado_alerta(
+    id_alerta: str,
+    payload: ActualizarEstadoAlertaRequest,
+) -> AlertaVigia:
+    """Actualiza el estado de una alerta en RAM (ATENDIDA o FALSA_ALARMA)."""
+    alerta = alerts_store.actualizar_estado(id_alerta=id_alerta, estado=payload.estado)
+    if alerta is None:
+        raise HTTPException(status_code=404, detail="Alerta no encontrada en la sesión actual.")
+    return alerta
+
+
+@app.delete("/api/alertas")
+def limpiar_alertas() -> dict[str, object]:
+    """Borra todas las alertas de la sesión en RAM."""
+    eliminadas = alerts_store.limpiar_sesion()
+    return {"status": "ok", "eliminadas": eliminadas}

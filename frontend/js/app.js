@@ -11,6 +11,7 @@ import {
   renderPreIPERC,
   renderResumenImpacto,
 } from "/static/js/reporte_ui.js";
+import { VigiaController } from "/static/js/vigia_camera.js";
 
 const ICONOS_RUBRO = {
   taller_mecanico: "🔧",
@@ -23,11 +24,13 @@ const ICONOS_RUBRO = {
 
 const state = {
   currentStep: 1,
+  activeModeTab: "vigia",
   rubro_ui: "taller_mecanico",
   region: "LIMA",
   tipo_empresa: "micro_remype",
   tramo_trabajadores: "1-10",
   fotoComprimida: null,
+  vigiaSnapshotUrl: null,
   reporte: null,
   dismissedIds: new Set(),
   selectedId: null,
@@ -36,6 +39,7 @@ const state = {
 };
 
 let overlay = null;
+let vigia = null;
 let loadingTimer = null;
 let lastRetryAction = null;
 
@@ -46,6 +50,9 @@ const els = {
   regionSelect: document.getElementById("region-select"),
   tipoEmpresaGroup: document.getElementById("tipo-empresa-group"),
   tramosGroup: document.getElementById("tramos-group"),
+  modeTabs: document.querySelectorAll("[data-mode-tab]"),
+  panelVigia: document.getElementById("panel-vigia"),
+  panelFoto: document.getElementById("panel-foto"),
   fotoInput: document.getElementById("foto-input"),
   fotoMeta: document.getElementById("foto-meta"),
   previewWrapper: document.getElementById("preview-wrapper"),
@@ -121,14 +128,34 @@ function actualizarStickyFooter() {
   } else if (state.currentStep === 2) {
     els.stickyBack.classList.remove("is-hidden");
     els.stickyBack.disabled = state.isLoading;
-    els.stickyPrimary.textContent = state.isLoading ? "Analizando foto..." : "Analizar foto ahora";
-    els.stickyPrimary.disabled = state.isLoading || !state.fotoComprimida;
+    if (state.activeModeTab === "vigia") {
+      els.stickyPrimary.textContent = "Analizar instante ahora";
+      els.stickyPrimary.disabled = !vigia?.isActive || vigia?.inFlight;
+    } else {
+      els.stickyPrimary.textContent = state.isLoading ? "Analizando foto..." : "Analizar foto ahora";
+      els.stickyPrimary.disabled = state.isLoading || !state.fotoComprimida;
+    }
   } else {
     els.stickyBack.classList.remove("is-hidden");
     els.stickyBack.disabled = false;
-    els.stickyPrimary.textContent = "Analizar otra foto";
+    els.stickyPrimary.textContent = "Volver a revisar mi local";
     els.stickyPrimary.disabled = false;
   }
+}
+
+function cambiarPestanaModo(tab) {
+  state.activeModeTab = tab;
+  els.modeTabs.forEach((btn) => {
+    const active = btn.dataset.modeTab === tab;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  els.panelVigia.classList.toggle("is-hidden", tab !== "vigia");
+  els.panelFoto.classList.toggle("is-hidden", tab !== "foto");
+  if (tab !== "vigia" && vigia?.isActive) {
+    vigia.stop();
+  }
+  actualizarStickyFooter();
 }
 
 function iniciarAnimacionCarga() {
@@ -239,9 +266,12 @@ async function mostrarResultados(reporte) {
 
   if (esInsuficiente) {
     els.insuficienteMensaje.textContent = reporte.mensaje_calidad;
-  } else if (state.fotoComprimida?.previewUrl) {
-    els.resumenEspacioText.textContent = reporte.resumen_espacio;
-    await overlay.load(state.fotoComprimida.previewUrl, reporte.hallazgos);
+  } else {
+    const imagenUrl = state.vigiaSnapshotUrl || state.fotoComprimida?.previewUrl;
+    if (imagenUrl) {
+      els.resumenEspacioText.textContent = reporte.resumen_espacio;
+      await overlay.load(imagenUrl, reporte.hallazgos);
+    }
   }
 
   renderResumenImpacto(els.resumenImpacto, reporte);
@@ -283,6 +313,7 @@ async function ejecutarAnalisis() {
   }
   iniciarAnimacionCarga();
   try {
+    state.vigiaSnapshotUrl = null;
     const reporte = await analizarVisual({
       imagenBlob: state.fotoComprimida.blob,
       filename: state.fotoComprimida.filename,
@@ -290,6 +321,7 @@ async function ejecutarAnalisis() {
       region: state.region,
       tipo_empresa: state.tipo_empresa,
       tramo_trabajadores: state.tramo_trabajadores,
+      origen: "foto",
     });
     detenerAnimacionCarga();
     await mostrarResultados(reporte);
@@ -349,6 +381,14 @@ function enlazarEventos() {
     }
   });
 
+  els.modeTabs.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!btn.disabled) {
+        cambiarPestanaModo(btn.dataset.modeTab);
+      }
+    });
+  });
+
   els.fotoInput.addEventListener("change", manejarSeleccionFoto);
 
   els.stickyBack.addEventListener("click", () => {
@@ -361,7 +401,11 @@ function enlazarEventos() {
     if (state.currentStep === 1) {
       irAPaso(2);
     } else if (state.currentStep === 2) {
-      ejecutarAnalisis();
+      if (state.activeModeTab === "vigia") {
+        vigia?.analyzeFrame(true);
+      } else {
+        ejecutarAnalisis();
+      }
     } else {
       irAPaso(2);
     }
@@ -421,6 +465,50 @@ async function cargarCatalogosIniciales() {
 
 async function init() {
   overlay = new CanvasOverlay(els.overlayCanvas, enfocarTarjetaHallazgo);
+  vigia = new VigiaController(
+    {
+      statusBar: document.getElementById("vigia-status-bar"),
+      statusText: document.getElementById("vigia-status-text"),
+      video: document.getElementById("vigia-video"),
+      overlay: document.getElementById("vigia-overlay"),
+      emptyStage: document.getElementById("vigia-empty-stage"),
+      btnCamera: document.getElementById("btn-vigia-camera"),
+      videoInput: document.getElementById("vigia-video-input"),
+      btnStop: document.getElementById("btn-vigia-stop"),
+      btnNow: document.getElementById("btn-vigia-now"),
+      intervalSelect: document.getElementById("vigia-interval-select"),
+      btnMute: document.getElementById("btn-vigia-mute"),
+      quotaHint: document.getElementById("vigia-quota-hint"),
+      alertBanner: document.getElementById("vigia-alert-banner"),
+      alertBadges: document.getElementById("vigia-alert-badges"),
+      alertTitle: document.getElementById("vigia-alert-title"),
+      alertDesc: document.getElementById("vigia-alert-desc"),
+      alertAction: document.getElementById("vigia-alert-action"),
+      btnAtendida: document.getElementById("btn-vigia-atendida"),
+      btnFalsa: document.getElementById("btn-vigia-falsa"),
+      insuficienteBox: document.getElementById("vigia-insuficiente-box"),
+      insuficienteMsg: document.getElementById("vigia-insuficiente-msg"),
+      supervisorLink: document.getElementById("supervisor-link"),
+      btnCopySupervisor: document.getElementById("btn-copy-supervisor"),
+      logList: document.getElementById("vigia-log-list"),
+      btnVerPlan: document.getElementById("btn-vigia-ver-plan"),
+    },
+    () => ({
+      rubro_ui: state.rubro_ui,
+      region: state.region,
+      tipo_empresa: state.tipo_empresa,
+      tramo_trabajadores: state.tramo_trabajadores,
+    }),
+    async (reporte, snapshotUrl) => {
+      state.vigiaSnapshotUrl = snapshotUrl;
+      await mostrarResultados(reporte);
+    },
+    (msg) => mostrarError(msg)
+  );
+  // Actualizar botón sticky cuando cambia estado del video en Modo Vigía
+  document.getElementById("vigia-video").addEventListener("playing", actualizarStickyFooter);
+  document.getElementById("btn-vigia-stop").addEventListener("click", actualizarStickyFooter);
+
   enlazarEventos();
   actualizarStickyFooter();
   await cargarCatalogosIniciales();
