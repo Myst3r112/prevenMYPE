@@ -99,9 +99,9 @@ RUBROS_UI: dict[str, RubroConfig] = {
         "etiqueta": "Taller mecánico / automotriz",
         "descripcion_corta": "Reparación de vehículos, soldadura, gatas hidráulicas, compresores y solventes.",
         "preguntas_disparadoras": [
-            "¿Usan gatas o caballetes certificados cuando trabajan debajo de un vehículo?",
-            "¿Los cables de soldar, esmeriles o compresores tienen enchufes en buen estado y lejos de charcos de aceite?",
-            "¿Hay ventilación abierta y mascarillas cuando pintan, lijan o usan solventes?",
+            "Cuando alguien se mete debajo de un carro, ¿alguna vez trabajan solo con la gata sin poner caballetes firmes?",
+            "¿Hay cables de soldar, esmeriles o extensiones parchados con cinta o pasando cerca de charcos de aceite o agua?",
+            "Al pintar, lijar o usar thinner, ¿el olor se queda encerrado en el local o alguien termina con ardor de ojos o garganta?",
         ],
         "patrones_actividad_mtpe": [
             "REP. VEHIC",
@@ -115,9 +115,9 @@ RUBROS_UI: dict[str, RubroConfig] = {
         "etiqueta": "Carpintería / mueblería",
         "descripcion_corta": "Sierras de banco, fresadoras, aserrín, barnices, lacas y trabajo continuo con ruido.",
         "preguntas_disparadoras": [
-            "¿Las sierras de mesa y cortadoras mantienen su guarda protectora puesta durante el corte?",
-            "¿El aserrín se barre o aspira seguido para que no se acumule junto a tomacorrientes o barnices?",
-            "¿Usan protectores de oídos y mascarilla contra polvo fino al lijar o cortar?",
+            "Cuando prenden la sierra o fresadora, ¿tienen que gritar para escucharse o terminan el turno con los oídos zumbando?",
+            "¿Alguien suele quitar la tapa protectora de la sierra para cortar más rápido o deja aserrín acumulado junto a enchufes y barnices?",
+            "Al lijar o laquear, ¿se levanta nube de polvo fino o fuerte olor a solvente que se respira sin mascarilla?",
         ],
         "patrones_actividad_mtpe": [
             "INDUSTRIAS MANUFACTURERAS",
@@ -128,9 +128,9 @@ RUBROS_UI: dict[str, RubroConfig] = {
         "etiqueta": "Cocina / restaurante",
         "descripcion_corta": "Balones de gas, freidoras, pisos húmedos o con grasa, cuchillos y campanas extractoras.",
         "preguntas_disparadoras": [
-            "¿Los balones y mangueras de gas están asegurados fuera del calor directo y sin fugas?",
-            "¿Los pisos de cocina se mantienen secos o con tapetes antideslizantes cerca del lavadero y freidora?",
-            "¿Tienen un extintor vigente y accesible para fuegos de grasa o electricidad?",
+            "En horas punta, ¿el piso cerca del lavadero o la freidora queda con agua o grasa donde ya hubo algún resbalón?",
+            "¿Algún balón o manguera de gas está cerca de las hornillas, sin abrazadera firme o alguna vez sintieron olor a gas?",
+            "Si hoy saltara fuego en una sartén o freidora, ¿tienen el extintor libre a la mano o habría que mover cajas para alcanzarlo?",
         ],
         "patrones_actividad_mtpe": [
             "HOTELES Y RESTAURANTES",
@@ -141,9 +141,9 @@ RUBROS_UI: dict[str, RubroConfig] = {
         "etiqueta": "Bodega / almacén / tienda",
         "descripcion_corta": "Estanterías con mercadería, pasillos de carga, escaleras de mano y tableros eléctricos.",
         "preguntas_disparadoras": [
-            "¿Las estanterías altas están fijadas a la pared o piso y con las cajas pesadas abajo?",
-            "¿Los pasillos y la puerta de salida están libres de cajas para salir rápido ante un sismo?",
-            "¿Usan escaleras firmes con zapatas antideslizantes en lugar de pararse sobre sillas o jabas?",
+            "¿Alguien carga sacos o cajas muy pesadas solo sin ayuda, o se para sobre jabas o sillas para bajar cosas de arriba?",
+            "¿Los pasillos o la puerta de salida suelen quedarse con cajas apiladas que estorbarían si hubiera un temblor?",
+            "¿Alguna estantería alta se mueve al empujarla o tiene las cajas más pesadas guardadas en los niveles de arriba?",
         ],
         "patrones_actividad_mtpe": [
             "TRANSPORTE, ALMACENAMIENTO",
@@ -156,9 +156,9 @@ RUBROS_UI: dict[str, RubroConfig] = {
         "etiqueta": "Construcción / obra / acabados",
         "descripcion_corta": "Andamios, trabajos en altura, zanjas, amoladoras, cemento y tableros provisionales.",
         "preguntas_disparadoras": [
-            "¿Los andamios tienen barandas completas, base firme y arnés anclado cuando superan 1.80 m?",
-            "¿Las extensiones eléctricas de obra tienen enchufes industriales y están levantadas del suelo húmedo?",
-            "¿Todo el personal usa casco, botas con puntera y lentes al picar o cortar con amoladora?",
+            "Cuando trabajan en altura o bordes de techo, ¿hay tramos donde suben sobre tablones improvisados o sin cuerda de vida?",
+            "¿Las extensiones eléctricas de obra tienen cables pelados, empates con cinta o pasan por pisos mojados?",
+            "Al cortar con amoladora o picar concreto, ¿el personal trabaja a veces sin lentes, casco o botas de punta reforzada?",
         ],
         "patrones_actividad_mtpe": [
             "CONSTRUCCION",
@@ -169,9 +169,9 @@ RUBROS_UI: dict[str, RubroConfig] = {
         "etiqueta": "Otro negocio o taller operativo",
         "descripcion_corta": "Lavandería, panadería, imprenta, confección, ferretería u otro local operativo.",
         "preguntas_disparadoras": [
-            "¿El tablero eléctrico tiene tapa cerrada, llave diferencial y cables sin empates con cinta?",
-            "¿Las salidas de evacuación, botiquín y extintor están visibles y sin candados ni bultos delante?",
-            "¿Las máquinas con partes que giran o cortan tienen resguardos y botón de parada accesible?",
+            "¿Hay cables parchados con cinta, varios equipos conectados a un solo triple o el tablero eléctrico suele quedarse abierto?",
+            "¿Alguien siente dolor de espalda, muñecas o fatiga por cargar peso solo o hacer el mismo movimiento horas seguidas?",
+            "Si hoy hubiera un corte de luz o amago de fuego, ¿la salida y el extintor están libres o tapados por muebles o mercadería?",
         ],
         "patrones_actividad_mtpe": [],
     },

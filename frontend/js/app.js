@@ -832,6 +832,7 @@ async function init() {
       audioPlayer: document.getElementById("voz-audio-player"),
       btnAnalizarAudio: document.getElementById("btn-voz-analizar"),
       entrevistaList: document.getElementById("entrevista-preguntas-list"),
+      btnRefrescarEntrevista: document.getElementById("btn-entrevista-refrescar"),
       btnEvaluarEntrevista: document.getElementById("btn-entrevista-evaluar"),
       loadingBox: document.getElementById("inclusivo-loading"),
     },
@@ -851,7 +852,18 @@ async function init() {
       await mostrarResultados(reporte);
     },
     (msg, retryFn) => mostrarError(msg, retryFn),
-    actualizarStickyFooter
+    actualizarStickyFooter,
+    () => {
+      const titles = [];
+      for (const ch of vigia?.channels || []) {
+        for (const h of ch.currentHallazgos || []) {
+          if (h?.titulo) {
+            titles.push(h.titulo);
+          }
+        }
+      }
+      return titles;
+    }
   );
 
   agenteChat = new AgenteChatController(

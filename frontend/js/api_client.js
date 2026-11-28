@@ -319,8 +319,21 @@ export async function analizarVoz({
   return resp.json();
 }
 
-export async function obtenerPreguntasEntrevista(rubro_ui, region) {
-  const params = new URLSearchParams({ rubro_ui, region });
+export async function obtenerPreguntasEntrevista(
+  rubro_ui,
+  region,
+  hallazgosCamara = [],
+  dinamico = true
+) {
+  const params = new URLSearchParams({
+    rubro_ui,
+    region,
+    dinamico: dinamico ? "true" : "false",
+  });
+  const hallazgosLimpios = (hallazgosCamara || []).map((h) => String(h || "").trim()).filter(Boolean);
+  if (hallazgosLimpios.length > 0) {
+    params.set("hallazgos_camara", hallazgosLimpios.slice(0, 5).join("|"));
+  }
   const resp = await fetch(`/api/entrevista-mtpe/preguntas?${params.toString()}`, {
     method: "GET",
     headers: { Accept: "application/json" },

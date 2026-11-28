@@ -124,8 +124,16 @@ def herramienta_obligaciones_mype(tipo_empresa: str, tramo_trabajadores: str) ->
     return obligaciones.model_dump()
 
 
+_ETIQUETAS_TIPO_EMPRESA: dict[str, str] = {
+    "micro_remype": "Microempresa REMYPE",
+    "pequena_remype": "Pequeña empresa REMYPE",
+    "no_mype": "Régimen general / No MYPE",
+}
+
+
 def _construir_system_prompt_agente(perfil: PerfilMYPE, contexto_hallazgos: list[str]) -> str:
     rubro_cfg = RUBROS_UI.get(perfil.rubro_ui, RUBROS_UI["otro"])
+    regimen_legible = _ETIQUETAS_TIPO_EMPRESA.get(perfil.tipo_empresa, perfil.tipo_empresa)
     hallazgos_txt = (
         "\n".join(f"- {h}" for h in contexto_hallazgos[:12])
         if contexto_hallazgos
@@ -137,7 +145,7 @@ def _construir_system_prompt_agente(perfil: PerfilMYPE, contexto_hallazgos: list
         f"PERFIL ACTUAL DEL NEGOCIO:\n"
         f"- Rubro: {rubro_cfg['etiqueta']} (código: {perfil.rubro_ui})\n"
         f"- Región: {perfil.region}\n"
-        f"- Régimen empresa: {perfil.tipo_empresa}\n"
+        f"- Régimen empresa: {regimen_legible} (para herramientas usar código: {perfil.tipo_empresa})\n"
         f"- Tramo de trabajadores: {perfil.tramo_trabajadores}\n\n"
         f"RIESGOS ACTIVOS EN CÁMARA O ÚLTIMO REPORTE DE ESTA SESIÓN:\n"
         f"{hallazgos_txt}\n\n"

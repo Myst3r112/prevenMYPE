@@ -319,7 +319,9 @@ export class AgenteChatController {
   }
 
   _formatText(text) {
-    return this._esc(text).replaceAll("\n", "<br>");
+    return this._esc(text)
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replaceAll("\n", "<br>");
   }
 
   _esc(val) {

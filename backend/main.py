@@ -38,6 +38,7 @@ from backend.gemini_service import (
     analizar_evidencia_sst,
     analizar_imagen_sst,
     evaluar_entrevista_sst,
+    generar_preguntas_entrevista_dinamicas,
 )
 from backend.schemas import (
     ActualizarEstadoAlertaRequest,
@@ -536,10 +537,27 @@ async def analizar_voz(
 def obtener_preguntas_entrevista_mtpe(
     rubro_ui: RubroUI,
     region: str = "LIMA",
+    hallazgos_camara: str = "",
+    dinamico: bool = True,
 ) -> list[PreguntaEntrevistaMTPE]:
-    """Genera 5 preguntas rápidas combinando el rubro y los riesgos reales del MTPE."""
+    """Genera 5 preguntas conductuales combinando rubro, datos reales MTPE y hallazgos de cámara."""
     rubro_cfg = RUBROS_UI[rubro_ui]
     resumen = mtpe_service.consultar_siniestralidad_mtpe(rubro_ui, region)
+    lista_camara = [h.strip() for h in (hallazgos_camara or "").split("|") if h.strip()]
+
+    if dinamico and is_gemini_configured():
+        try:
+            preguntas_ia = generar_preguntas_entrevista_dinamicas(
+                rubro_ui=rubro_ui,
+                region=region,
+                contexto_mtpe=resumen,
+                hallazgos_camara=lista_camara,
+                timeout_seconds=8,
+            )
+            if len(preguntas_ia) == 5:
+                return preguntas_ia
+        except Exception as exc:
+            logger.warning("Fallback local de preguntas MTPE (dinamico): %s", exc)
 
     preguntas: list[PreguntaEntrevistaMTPE] = []
     for idx, texto in enumerate(rubro_cfg["preguntas_disparadoras"][:3], start=1):
@@ -547,7 +565,7 @@ def obtener_preguntas_entrevista_mtpe(
             PreguntaEntrevistaMTPE(
                 id_pregunta=f"P-{idx:02d}",
                 texto=texto,
-                causa_mtpe_relacionada=f"Riesgo operativo típico de {rubro_cfg['etiqueta']}",
+                causa_mtpe_relacionada=f"Hecho frecuente en {rubro_cfg['etiqueta']}",
                 categoria_sst="Locativo" if idx == 2 else "Mecánico",
             )
         )
@@ -557,17 +575,30 @@ def obtener_preguntas_entrevista_mtpe(
         if resumen.top_causas_accidentes
         else "CAÍDAS O GOLPES EN EL LOCAL"
     )
-    preguntas.append(
-        PreguntaEntrevistaMTPE(
-            id_pregunta="P-04",
-            texto=(
-                f"En tu rubro el MTPE registra accidentes graves por '{top_acc}'. "
-                "¿Cuentan con orden, protecciones físicas y señalización para evitar este peligro?"
-            ),
-            causa_mtpe_relacionada=f"MTPE Accidentes Mortales: {top_acc}",
-            categoria_sst="General",
+    if lista_camara:
+        preguntas.append(
+            PreguntaEntrevistaMTPE(
+                id_pregunta="P-04",
+                texto=(
+                    f"La cámara detectó '{lista_camara[0]}'. "
+                    "¿Esta situación ocurre casi todos los días cuando hay más apuro en el local?"
+                ),
+                causa_mtpe_relacionada=f"Seguimiento de cámara · MTPE: {top_acc}",
+                categoria_sst="General",
+            )
         )
-    )
+    else:
+        preguntas.append(
+            PreguntaEntrevistaMTPE(
+                id_pregunta="P-04",
+                texto=(
+                    f"En tu rubro el MTPE registra accidentes graves por '{top_acc}'. "
+                    "¿Alguna vez alguien tuvo un susto o casi accidente por este motivo en tu local?"
+                ),
+                causa_mtpe_relacionada=f"MTPE Accidentes Mortales: {top_acc}",
+                categoria_sst="General",
+            )
+        )
 
     top_enf = (
         resumen.top_enfermedades[0].nombre
@@ -578,11 +609,11 @@ def obtener_preguntas_entrevista_mtpe(
         PreguntaEntrevistaMTPE(
             id_pregunta="P-05",
             texto=(
-                f"En tu sector se notifican enfermedades como '{top_enf}'. "
-                "¿El personal usa protección auditiva/respiratoria o hace pausas en tareas repetitivas?"
+                f"En tu sector se notifican casos de '{top_enf}'. "
+                "¿Al terminar el día tu personal se queja de zumbido de oídos, dolor de espalda, calor o picazón?"
             ),
             causa_mtpe_relacionada=f"MTPE Enfermedades Ocupacionales: {top_enf}",
-            categoria_sst="EPP",
+            categoria_sst="Ergonomía",
         )
     )
     return preguntas

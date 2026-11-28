@@ -28,8 +28,12 @@ from backend.prompts import (
     construir_prompt_sistema,
     construir_prompt_usuario,
 )
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
+from pydantic import BaseModel, Field
+
 from backend.schemas import (
     PerfilMYPE,
+    PreguntaEntrevistaMTPE,
     RespuestaPreguntaEntrevista,
     RespuestaVisualGemini,
     ResumenMTPE,
@@ -390,3 +394,101 @@ def analizar_evidencia_sst(
             h.box_2d = None
             h.timestamp_segundos = None
     return parsed, modelo_usado
+
+
+class _RespuestaPreguntasDinamicas(BaseModel):
+    """Esquema estructurado para las 5 preguntas conductuales generadas por Gemini."""
+
+    preguntas: list[PreguntaEntrevistaMTPE] = Field(min_length=5, max_length=5)
+
+
+def generar_preguntas_entrevista_dinamicas(
+    rubro_ui: str,
+    region: str,
+    contexto_mtpe: ResumenMTPE,
+    hallazgos_camara: list[str] | None = None,
+    timeout_seconds: int = 8,
+) -> list[PreguntaEntrevistaMTPE]:
+    """Genera 5 preguntas conductuales cotidianas con gemini-3.6-flash (timeout corto 8 s)."""
+    api_keys = get_gemini_api_keys()
+    if not api_keys or not is_gemini_configured():
+        raise GeminiNotConfiguredError("GEMINI_API_KEY no configurada.")
+
+    causas_txt = ", ".join(c.nombre for c in contexto_mtpe.top_causas_accidentes[:3]) or "caídas o golpes"
+    enf_txt = ", ".join(e.nombre for e in contexto_mtpe.top_enfermedades[:3]) or "ruido o posturas forzadas"
+    cam_items = [h.strip() for h in (hallazgos_camara or []) if h and h.strip()][:5]
+    cam_txt = (
+        "; ".join(cam_items)
+        if cam_items
+        else "Sin hallazgos activos en cámara por ahora."
+    )
+
+    prompt = (
+        f"Genera exactamente 5 preguntas conductuales breves en español peruano cotidiano para el dueño o "
+        f"encargado de un negocio de rubro '{contexto_mtpe.rubro_etiqueta}' ({rubro_ui}) en '{region}'.\n"
+        f"- Causas reales MTPE en el rubro: {causas_txt}.\n"
+        f"- Enfermedades ocupacionales MTPE en el rubro: {enf_txt}.\n"
+        f"- Hallazgos recientes detectados por cámara: {cam_txt}.\n\n"
+        "REGLAS ESTRICTAS:\n"
+        "1. Pregunta sobre hechos concretos del día a día (ej. si tienen que gritar para escucharse, si hay cables "
+        "parchados con cinta, si cargan peso solos, si el piso queda con agua/grasa, si alguien siente fatiga o calor). "
+        "NO uses jerga técnica (ni 'IPERC', 'EPP', 'ergonomía', 'protocolo') ni preguntas obvias que induzcan a responder 'Sí'.\n"
+        "2. Incluye al menos 2 preguntas sobre puntos ciegos que una cámara NO ve (ruido, vapores/olores, posturas, turnos largos).\n"
+        "3. Si hay hallazgos recientes en cámara, incluye 1 pregunta breve de seguimiento sobre si ese problema ocurre seguido.\n"
+        "4. Usa id_pregunta exactos: P-01, P-02, P-03, P-04, P-05.\n"
+        "5. En causa_mtpe_relacionada indica brevemente la causa MTPE o punto ciego asociado, y en categoria_sst usa "
+        "una categoría corta (Locativo, Eléctrico, Mecánico, Ruido/Químico, Ergonomía, Incendio o General)."
+    )
+
+    modelo_rapido = "gemini-3.6-flash"
+    cfg_kwargs: dict[str, object] = {
+        "response_mime_type": "application/json",
+        "response_json_schema": _RespuestaPreguntasDinamicas.model_json_schema(),
+        "temperature": 0.5,
+        "max_output_tokens": 1600,
+    }
+    try:
+        cfg = types.GenerateContentConfig(
+            **cfg_kwargs,
+            thinking_config=types.ThinkingConfig(thinking_level="LOW"),
+        )
+    except Exception:
+        cfg = types.GenerateContentConfig(**cfg_kwargs)
+
+    last_exc: Exception | None = None
+    http_timeout_ms = max(10, timeout_seconds) * 1000
+    for api_key in api_keys:
+        if (api_key, modelo_rapido) in _agotados_hoy:
+            continue
+        try:
+            client = genai.Client(
+                api_key=api_key,
+                http_options=types.HttpOptions(timeout=http_timeout_ms),
+            )
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                fut = pool.submit(
+                    client.models.generate_content,
+                    model=modelo_rapido,
+                    contents=[prompt],
+                    config=cfg,
+                )
+                res = fut.result(timeout=timeout_seconds)
+            raw = (res.text or "").strip()
+            if not raw:
+                continue
+            parsed = _RespuestaPreguntasDinamicas.model_validate(json.loads(raw))
+            for idx, p in enumerate(parsed.preguntas, start=1):
+                p.id_pregunta = f"P-{idx:02d}"
+                if idx in {4, 5} and "MTPE" not in p.causa_mtpe_relacionada.upper():
+                    p.causa_mtpe_relacionada = f"MTPE · {p.causa_mtpe_relacionada}"
+            return parsed.preguntas
+        except FutureTimeoutError as exc:
+            last_exc = exc
+            continue
+        except Exception as exc:
+            last_exc = exc
+            if "429" in str(exc) or "RESOURCE_EXHAUSTED" in str(exc).upper():
+                _agotados_hoy.add((api_key, modelo_rapido))
+            continue
+
+    raise GeminiServiceError(f"No se pudieron generar preguntas dinámicas: {last_exc}")

@@ -13,13 +13,22 @@ import {
 const MAX_REC_SECONDS = 35;
 
 export class InclusivoController {
-  constructor(els, getPerfil, getPreguntasRubro, onReporteListo, onError, onStateChange) {
+  constructor(
+    els,
+    getPerfil,
+    getPreguntasRubro,
+    onReporteListo,
+    onError,
+    onStateChange,
+    getHallazgosCamara = () => []
+  ) {
     this.els = els;
     this.getPerfil = getPerfil;
     this.getPreguntasRubro = getPreguntasRubro;
     this.onReporteListo = onReporteListo;
     this.onError = onError;
     this.onStateChange = onStateChange;
+    this.getHallazgosCamara = getHallazgosCamara;
 
     this.subMode = "voz"; // "voz" | "entrevista"
     this.isBusy = false;
@@ -64,6 +73,9 @@ export class InclusivoController {
     });
 
     this.els.btnEvaluarEntrevista.addEventListener("click", () => this.submitEntrevista());
+    this.els.btnRefrescarEntrevista?.addEventListener("click", () =>
+      this.cargarPreguntasEntrevista(true)
+    );
   }
 
   _notifyState() {
@@ -265,15 +277,25 @@ export class InclusivoController {
     }
   }
 
-  async cargarPreguntasEntrevista() {
+  async cargarPreguntasEntrevista(forceRefresh = false) {
     const perfil = this.getPerfil();
-    const cacheKey = `${perfil.rubro_ui}::${perfil.region}`;
-    if (cacheKey === this.loadedCacheKey && this.preguntasEntrevista.length > 0) {
+    const hallazgosCamara = this.getHallazgosCamara?.() || [];
+    const cacheKey = `${perfil.rubro_ui}::${perfil.region}::${hallazgosCamara.join("|")}`;
+    if (!forceRefresh && cacheKey === this.loadedCacheKey && this.preguntasEntrevista.length > 0) {
       return;
     }
-    this.els.entrevistaList.innerHTML = `<p class="muted-text">Cargando 5 preguntas del rubro...</p>`;
+    if (this.els.btnRefrescarEntrevista) {
+      this.els.btnRefrescarEntrevista.disabled = true;
+      this.els.btnRefrescarEntrevista.textContent = "Generando...";
+    }
+    this.els.entrevistaList.innerHTML = `<p class="muted-text">Generando 5 preguntas conductuales para tu rubro...</p>`;
     try {
-      const preguntas = await obtenerPreguntasEntrevista(perfil.rubro_ui, perfil.region);
+      const preguntas = await obtenerPreguntasEntrevista(
+        perfil.rubro_ui,
+        perfil.region,
+        hallazgosCamara,
+        true
+      );
       this.preguntasEntrevista = preguntas;
       this.respuestasMap.clear();
       this.loadedCacheKey = cacheKey;
@@ -281,6 +303,11 @@ export class InclusivoController {
       this._notifyState();
     } catch (err) {
       this.onError(err.message || "No se pudieron cargar las preguntas.");
+    } finally {
+      if (this.els.btnRefrescarEntrevista) {
+        this.els.btnRefrescarEntrevista.disabled = false;
+        this.els.btnRefrescarEntrevista.textContent = "Generar otras preguntas";
+      }
     }
   }
 
