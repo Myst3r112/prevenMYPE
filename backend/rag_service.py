@@ -123,7 +123,7 @@ def _buscar_fallback(query: str, top_k: int, categoria_sst: str | None) -> list[
 
     puntuados: list[tuple[float, dict]] = []
     for doc in docs:
-        doc_cats = {_normalizar_tokens(c).pop() if _normalizar_tokens(c) else "" for c in doc.get("categoria_sst", [])}
+        doc_cats = {t for c in doc.get("categoria_sst", []) for t in _normalizar_tokens(c)}
         doc_tokens = _normalizar_tokens(
             f"{doc['norma']} {doc['articulo']} {doc['tema']} {doc['texto']} {' '.join(doc.get('categoria_sst', []))}"
         )
